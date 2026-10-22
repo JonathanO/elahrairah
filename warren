@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# elahrairah runner. See `warren help`.
+set -eu
+root=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+state=${XDG_STATE_HOME:-$HOME/.local/state}/elahrairah
+mkdir -p "$state"
+export ELAHRAIRAH=$root WARREN_TOOLS=$root/tools WARREN_STATE=$state INCUS_PROJECT=warren PATH=$HOME/.local/bin:$PATH
+[[ -z ${ELAHRAIRAH_LIBRARY:-} && -d $root/../elahrairah-library ]] && ELAHRAIRAH_LIBRARY=$(cd "$root/../elahrairah-library" && pwd)
+export ELAHRAIRAH_LIBRARY=${ELAHRAIRAH_LIBRARY:-}
+packs=${ELAHRAIRAH_PACKS:-$root/../elahrairah-examples}
+
+usage() {
+  cat <<'EOF'
+usage: warren <command> [args]
+
+  up [pack] [small|standard]   create a pack's world (standard adds its Kubernetes cluster)
+  down                         delete the world
+  reset                        put the world back to its base state
+  list                         list challenges
+  start <challenge>            reset, inject the incident, show the briefing when it shows
+  briefing                     show the current briefing again
+  shell                        log in to the bastion
+  hint                         show the next hint
+  check                        grade the current challenge
+  solve                        apply the reference solution (spoiler)
+  test <challenge> [--wrong]   CI: reset, break, incident shows, check fails, solve, check passes;
+                               --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
+
+Packs come from $ELAHRAIRAH_PACKS (colon-separated; default ../elahrairah-examples),
+components from the pack's components/, then $ELAHRAIRAH_LIBRARY (default ../elahrairah-library).
+EOF
+}
+
+die() { echo "warren: $*" >&2; exit 1; }
+# A pack is a directory with a world/; a repo of packs holds several.
+each_pack() { local IFS=: p q; for p in $packs; do for q in "$p" "$p"/*; do [[ -d $q/world ]] && (cd "$q" && pwd); done; done; return 0; }
+find_pack() {  # name or path; empty: the only pack
+  local p all; all=$(each_pack)
+  [[ -n $all ]] || die "no packs (set ELAHRAIRAH_PACKS)"
+  if [[ -z ${1:-} ]]; then
+    [[ $(wc -l <<<"$all") == 1 ]] || die "several packs; say which: $(xargs -n1 basename <<<"$all" | tr '\n' ' ')"
+    echo "$all"; return
+  fi
+  [[ -d $1/world ]] && { (cd "$1" && pwd); return; }
+  for p in $all; do [[ $(basename "$p") == "$1" ]] && { echo "$p"; return; }; done
+  die "no pack '$1'"
+}
+active() { [[ -s $state/pack ]] || die "no world (warren up)"; cat "$state/pack"; }
+find_challenge() {
+  local p; p=$(active)
+  [[ -f $p/$1/challenge.toml ]] || die "no challenge '$1' in pack $(basename "$p") (see: warren list)"
+  echo "$p/$1"
+}
+current() { [[ -s $state/current ]] || die "no challenge started (warren start <challenge>)"; cat "$state/current"; }
+field() { sed -n "s/^$2 *= *\"\(.*\)\"/\1/p" "$1/challenge.toml"; }
+show() { grep -v '^<!-- ELAHRAIRAH CANARY' "$1"; }
+has_kind() { kind get clusters 2>/dev/null | grep -qx warren-k8s; }
+world() { WARREN_WORLD=$(active)/world "$@"; }
+
+reset_world() {  # [tier]
+  world "$root/lib/incus/reset.sh"
+  if [[ ${1:-} == standard ]] || { [[ -z ${1:-} ]] && has_kind; }; then
+    world "$root/lib/kind/up.sh"  # ponytail: recreates the cluster (~4 min); add a faster reset if it hurts
+  fi
+}
+
+begin() {  # challenge dir
+  local tier; tier=$(field "$1" tier)
+  [[ $tier == standard ]] && ! has_kind && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
+  reset_world "$tier"
+  (cd "$1" && world ./break)
+  echo "$1" > "$state/current"
+  rm -f "$state/hints"
+}
+
+check() { (cd "$1" && world ./check); }
+# Where the test expects failure: a check may stop at its first failed probe.
+check_fails() { ! (cd "$1" && WARREN_FAIL_FAST=1 world ./check); }
+# Optional: blocks until the incident shows (the symptom the briefing is about); non-zero if it never does.
+trigger() { [[ ! -x $1/trigger ]] || (cd "$1" && world ./trigger); }
+
+cmd=${1:-help}; shift || true
+case $cmd in
+  up)
+    tier=small pack=
+    for a in "$@"; do case $a in small|standard) tier=$a ;; *) pack=$a ;; esac; done
+    pack=$(find_pack "$pack")
+    if [[ -s $state/pack && $(cat "$state/pack") != "$pack" ]] && incus project info warren >/dev/null 2>&1; then
+      die "another pack's world is up ($(basename "$(cat "$state/pack")")): warren down first"
+    fi
+    echo "$pack" > "$state/pack"
+    rm -f "$state/current" "$state/hints"
+    world "$root/lib/incus/up.sh"
+    if [[ $tier == standard ]]; then
+      [[ -d $pack/world/kind ]] || die "pack $(basename "$pack") has no Kubernetes world"
+      world "$root/lib/kind/up.sh"
+    fi
+    echo "world is up: warren list" ;;
+  down)
+    has_kind && "$root/lib/kind/down.sh"
+    "$root/lib/incus/down.sh"
+    rm -f "$state/pack" "$state/current" "$state/hints" "$state/bastion" ;;
+  reset) active >/dev/null; reset_world ;;
+  list)
+    for p in $(each_pack); do
+      for c in "$p"/*/challenge.toml; do
+        [[ -f $c ]] || continue
+        c=$(dirname "$c")
+        printf '%-14s %-18s %-8s %-9s %s\n' "$(basename "$p")" "$(basename "$c")" "$(field "$c" level)" "$(field "$c" tier)" "$(field "$c" title)"
+      done
+    done ;;
+  start)
+    c=$(find_challenge "${1:?challenge}")
+    begin "$c"
+    [[ -x $c/trigger ]] && echo "All quiet so far. Stand by..."
+    trigger "$c" || die "the incident never showed (trigger timed out)"
+    echo; show "$c/briefing.md"; echo
+    echo "Get in with: warren shell. When you think it's fixed: warren check" ;;
+  briefing) show "$(current)/briefing.md" ;;
+  shell)
+    [[ -s $state/bastion ]] || die "this world has no bastion"
+    exec incus exec "$(cat "$state/bastion")" -- su - learner ;;
+  hint)
+    c=$(current) n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
+    [[ -f $c/hints/$n.md ]] || die "no more hints"
+    echo "$n" > "$state/hints"
+    show "$c/hints/$n.md" ;;
+  check) check "$(current)" ;;
+  solve) c=$(current); (cd "$c" && world ./solution/solve.sh) ;;
+  test)
+    c=$(find_challenge "${1:?challenge}")
+    incident() {
+      begin "$c"
+      [[ ${1:-} == quick ]] && return 0  # the first run proved the incident shows
+      local t=$SECONDS
+      trigger "$c" || { echo "TEST FAILED: the incident never showed (trigger)"; exit 1; }
+      [[ -x $c/trigger ]] && echo "incident showed after $((SECONDS - t))s"
+      return 0
+    }
+    incident
+    check_fails "$c" || { echo "TEST FAILED: check passed on the broken world"; exit 1; }
+    (cd "$c" && world ./solution/solve.sh)
+    check "$c" || { echo "TEST FAILED: check failed after the reference solution"; exit 1; }
+    if [[ ${2:-} == --wrong ]]; then
+      for w in "$c"/solution/wrong/*.sh; do
+        [[ -f $w ]] || continue
+        w=solution/wrong/$(basename "$w")
+        incident quick
+        (cd "$c" && world "./$w")
+        check_fails "$c" || { echo "TEST FAILED: check passed after wrong fix $w"; exit 1; }
+        echo "wrong fix rejected: $w"
+      done
+    fi
+    echo "TEST PASSED: $(basename "$c")" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac

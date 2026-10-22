@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# wait-booted <host> [timeout]: wait until an Incus host has finished booting (systemd running or degraded).
+# Early in boot, `incus exec` works before systemd's bus does, so keep asking.
+h=$1 end=$((SECONDS + ${2:-300}))
+until [[ $(incus exec "$h" -- systemctl is-system-running --wait 2>/dev/null </dev/null) =~ ^(running|degraded)$ ]]; do
+  ((SECONDS < end)) || { echo "wait-booted: $h still not booted" >&2; exit 1; }
+  sleep 2
+done
