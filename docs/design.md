@@ -157,7 +157,7 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 ## Todo
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
-- **Web entrypoint**, alongside the bastion (always there): a reverse proxy in the world, so it sees the world's DNS and outages. It serves the company wiki (the pack's `world/wiki/` markdown rendered to HTML) and every registered web interface: a component declares one (port, title), and so can a world's own app (a `hosts` option, e.g. `web=80:Shop`).
+- **Web entrypoint**, alongside the bastion (always there): a reverse proxy in the world, so it sees the world's DNS and outages. It serves the company wiki (the pack's `world/wiki/` markdown rendered to HTML) and every registered web interface: a component declares one (port, title), and so can a world's own app (a `hosts` option, e.g. `web=80:Helpdesk`).
 - **Host actions for components**: a component can ask the host to act on the world, from a fixed list (power a host off, on, or cycle it), carried out by the game server. Needed for the library's PDU; never a general way out of the world.
 - **Chat**, from the web and the terminal. This is how a scenario tells the learner something is broken (the briefing arrives when `trigger` fires), and where NPC colleagues (see LLMs) talk.
 
