@@ -17,8 +17,10 @@ usage: warren <command> [args]
   down                         delete the world
   reset                        put the world back to its base state
   list                         list challenges
-  start <challenge>            reset, inject the incident, show the briefing when it shows
-  briefing                     show the current briefing again
+  serve [port]                 the game's web page (default port 7000): intro, incidents, chat
+  doctor                       check this machine has what warren needs
+  start <challenge>            reset and start an incident; the chat says when something breaks
+  chat [-f]                    show the chat (-f: keep following)
   shell                        log in to the bastion
   hint                         show the next hint
   check                        grade the current challenge
@@ -45,6 +47,11 @@ find_pack() {  # name or path; empty: the only pack
   for p in $all; do [[ $(basename "$p") == "$1" ]] && { echo "$p"; return; }; done
   die "no pack '$1'"
 }
+# The incident watcher (_watch) runs in its own session, so Ctrl-C on `warren start` leaves it be.
+end_incident() {
+  [[ -s $state/watcher ]] && kill -- -"$(cat "$state/watcher")" 2>/dev/null || true
+  rm -f "$state/current" "$state/hints" "$state/incident" "$state/events" "$state/watcher"
+}
 active() { [[ -s $state/pack ]] || die "no world (warren up)"; cat "$state/pack"; }
 find_challenge() {
   local p; p=$(active)
@@ -67,16 +74,16 @@ reset_world() {  # [tier]
 begin() {  # challenge dir
   local tier; tier=$(field "$1" tier)
   [[ $tier == standard ]] && ! has_kind && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
+  end_incident
   reset_world "$tier"
   (cd "$1" && world ./break)
   echo "$1" > "$state/current"
-  rm -f "$state/hints"
 }
 
 check() { (cd "$1" && world ./check); }
 # Where the test expects failure: a check may stop at its first failed probe.
 check_fails() { ! (cd "$1" && WARREN_FAIL_FAST=1 world ./check); }
-# Optional: blocks until the incident shows (the symptom the briefing is about); non-zero if it never does.
+# Optional: blocks until the incident shows (what the chat is about); non-zero if it never does.
 trigger() { [[ ! -x $1/trigger ]] || (cd "$1" && world ./trigger); }
 
 cmd=${1:-help}; shift || true
@@ -89,7 +96,7 @@ case $cmd in
       die "another pack's world is up ($(basename "$(cat "$state/pack")")): warren down first"
     fi
     echo "$pack" > "$state/pack"
-    rm -f "$state/current" "$state/hints"
+    end_incident
     world "$root/lib/incus/up.sh"
     if [[ $tier == standard ]]; then
       [[ -d $pack/world/kind ]] || die "pack $(basename "$pack") has no Kubernetes world"
@@ -99,7 +106,8 @@ case $cmd in
   down)
     has_kind && "$root/lib/kind/down.sh"
     "$root/lib/incus/down.sh"
-    rm -f "$state/pack" "$state/current" "$state/hints" "$state/bastion" ;;
+    end_incident
+    rm -f "$state/pack" "$state/bastion" ;;
   reset) active >/dev/null; reset_world ;;
   list)
     for p in $(each_pack); do
@@ -112,11 +120,30 @@ case $cmd in
   start)
     c=$(find_challenge "${1:?challenge}")
     begin "$c"
-    [[ -x $c/trigger ]] && echo "All quiet so far. Stand by..."
-    trigger "$c" || die "the incident never showed (trigger timed out)"
-    echo; show "$c/briefing.md"; echo
-    echo "Get in with: warren shell. When you think it's fixed: warren check" ;;
-  briefing) show "$(current)/briefing.md" ;;
+    setsid "$0" _watch "$c" </dev/null >"$state/trigger.log" 2>&1 &
+    echo $! > "$state/watcher"
+    echo "All quiet so far. Look around (warren shell); the chat will tell you when something breaks."
+    echo "When you think it's fixed: warren check"
+    [[ -t 1 ]] || exit 0
+    echo "Watching the chat (Ctrl-C stops watching, not the incident)..."
+    exec python3 "$root/lib/game.py" chat -f ;;
+  _watch)  # the incident shows when trigger returns: the chat starts then
+    if trigger "$1"; then date +%s; else echo failed; fi > "$state/incident" ;;
+  chat) current >/dev/null; exec python3 "$root/lib/game.py" chat "$@" ;;
+  serve) exec python3 "$root/lib/game.py" serve "$@" ;;
+  doctor)
+    ok=0
+    have() { if command -v "$1" >/dev/null; then echo "ok        $1"; else echo "$2 $1: $3"; [[ $2 == optional ]] || ok=1; fi; }
+    have python3 missing "install it from your distribution"
+    have incus missing "https://linuxcontainers.org/incus/docs/main/installing/"
+    if command -v incus >/dev/null; then
+      if incus project list >/dev/null 2>&1 </dev/null; then echo "ok        incus access"
+      else echo "missing   incus access: add yourself to the incus-admin group, then log in again"; ok=1; fi
+    fi
+    have kind optional "for the standard tier: https://kind.sigs.k8s.io/"
+    have kubectl optional "for the standard tier: https://kubernetes.io/docs/tasks/tools/"
+    have docker optional "for the standard tier (kind runs on it): https://docs.docker.com/engine/install/"
+    exit $ok ;;
   shell)
     [[ -s $state/bastion ]] || die "this world has no bastion"
     exec incus exec "$(cat "$state/bastion")" -- su - learner ;;
@@ -125,7 +152,11 @@ case $cmd in
     [[ -f $c/hints/$n.md ]] || die "no more hints"
     echo "$n" > "$state/hints"
     show "$c/hints/$n.md" ;;
-  check) check "$(current)" ;;
+  check)
+    c=$(current)
+    if check "$c"; then r=pass; else r=fail; fi
+    echo "$(date +%s) $r" >> "$state/events"  # the chat answers it
+    [[ $r == pass ]] ;;
   solve) c=$(current); (cd "$c" && world ./solution/solve.sh) ;;
   test)
     c=$(find_challenge "${1:?challenge}")

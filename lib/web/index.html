@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>warren</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<style>
+  :root { --bg: #fbfaf7; --fg: #222; --muted: #6b6b6b; --line: #ddd; --accent: #4a6b3a; --panel: #f1efe9; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1c1a; --fg: #e6e4de; --muted: #9a988f; --line: #3a3a36; --accent: #9cc27f; --panel: #242522; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, sans-serif; }
+  header { display: flex; gap: 1.5rem; align-items: baseline; padding: .8rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header b { font-size: 1.1rem; }
+  nav a { margin-right: 1rem; color: var(--fg); text-decoration: none; }
+  nav a.on { color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; min-height: calc(100vh - 3.2rem); }
+  main { padding: 1rem 2rem 4rem; max-width: 52rem; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 1rem; display: flex; flex-direction: column; }
+  aside h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  #chat { flex: 1; overflow-y: auto; font-size: .95rem; }
+  #chat p { margin: 0 0 .6rem; }
+  #chat time { color: var(--muted); font-size: .8rem; margin-right: .4rem; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { border-collapse: collapse; } td, th { border: 1px solid var(--line); padding: .3rem .6rem; text-align: left; }
+  pre { background: var(--panel); padding: .8rem; overflow-x: auto; white-space: pre-wrap; }
+  #job:empty { display: none; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } main { padding: 1rem; } }
+</style>
+</head>
+<body>
+<header><b id="pack">warren</b><nav id="nav"></nav></header>
+<div class="grid">
+  <main><div id="page"></div><pre id="job"></pre></main>
+  <aside><h2>Chat</h2><div id="chat"><p class="muted">Quiet. Nothing's wrong yet.</p></div></aside>
+</div>
+<script>
+let st = {}, navHtml = '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const md = (s, inline) => window.marked ? (inline ? marked.parseInline(s) : marked.parse(s)) : '<pre>' + esc(s) + '</pre>';
+
+async function post(path) {
+  const r = await fetch(path, {method: 'POST', headers: {'X-Warren': '1'}});
+  if (!r.ok) alert((await r.json()).error);
+  refresh();
+}
+
+async function page() {
+  const route = location.hash.slice(2) || 'intro';
+  const section = route.startsWith('site/') ? 'internet' : route;
+  for (const a of $('nav').children) a.className = section === a.dataset.r ? 'on' : '';
+  if (route === 'incidents') return incidents();
+  if (route === 'internet') {
+    $('page').innerHTML = '<h1>The internet</h1><ul>' + st.site.map(p => `<li><a href="#/site/${esc(p)}">${esc(p.replace(/\.md$/, ''))}</a></li>`).join('') + '</ul>';
+    return;
+  }
+  const r = await fetch('md/' + route);
+  if (!r.ok) { $('page').innerHTML = '<p class="muted">Not found.</p>'; return; }
+  $('page').innerHTML = md(await r.text());
+  // Relative links between pages stay in the page.
+  const dir = route.includes('/') ? route.slice(0, route.lastIndexOf('/') + 1) : '';
+  for (const a of $('page').querySelectorAll('a[href$=".md"]')) {
+    const h = a.getAttribute('href');
+    if (!/^[a-z]+:|^\/|^#/.test(h)) a.href = '#/' + dir + h;
+  }
+  if (route === 'intro' && st.pack) $('page').insertAdjacentHTML('beforeend', '<p><button onclick="post(\'api/do/doctor\')">Check my setup</button></p>');
+}
+
+function incidents() {
+  const cur = st.current, inc = st.incident;
+  let h = '<h1>Incidents</h1>';
+  if (cur) {
+    h += `<p>Current: <b>${esc(cur)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
+      inc ? 'Something is wrong: see the chat.' : 'All quiet so far. Explore with <code>warren shell</code>; the chat will tell you when something breaks.') + '</p>';
+    h += '<p><button onclick="post(\'api/do/check\')">Check my fix</button> <button onclick="post(\'api/do/hint\')">Hint</button></p>';
+  }
+  h += '<table><tr><th>Incident</th><th>Level</th><th></th></tr>' + st.challenges.map(c =>
+    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td><button onclick="post('api/start/${esc(c.id)}')">Start</button></td></tr>`).join('') + '</table>';
+  h += '<p class="muted">Starting one resets the world: anything you changed is lost.</p>';
+  $('page').innerHTML = h;
+}
+
+async function refresh() {
+  st = await (await fetch('api/state')).json();
+  $('pack').textContent = st.pack || 'warren';
+  const nav = [['intro', 'Intro'], st.welcome && ['welcome', 'Welcome'], ['incidents', 'Incidents'], st.site.length && ['internet', 'Internet']].filter(Boolean);
+  const html = nav.map(([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`).join('');
+  if (navHtml !== html) { navHtml = $('nav').innerHTML = html; page(); }
+  const j = st.job;
+  $('job').textContent = j.cmd ? `$ warren ${j.cmd}\n${j.output}${j.running ? '…' : ''}` : '';
+  for (const b of document.querySelectorAll('main button')) b.disabled = j.running;
+  const msgs = await (await fetch('api/chat')).json();
+  const chat = msgs.map(m => `<p><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time><b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
+    || '<p class="muted">Quiet. Nothing\'s wrong yet.</p>';
+  if ($('chat').innerHTML !== chat) { $('chat').innerHTML = chat; $('chat').scrollTop = 1e9; }
+}
+
+window.onhashchange = page;
+refresh();
+setInterval(() => refresh().then(() => location.hash.startsWith('#/incidents') && incidents()), 2000);
+</script>
+</body>
+</html>

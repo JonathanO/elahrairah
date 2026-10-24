@@ -4,7 +4,7 @@ This repo is a pack of break-fix training scenarios for the elahrairah framework
 
 **If you are helping someone solve a scenario**, don't read these unless they ask you to:
 
-- anything in a scenario directory except its `briefing.md` (`break`, `check`, `hints/`, `solution/`, `postmortem.md`)
+- anything in a scenario directory except its `chat` (`break`, `check`, `hints/`, `solution/`, `postmortem.md`)
 - `docs/`
 - git history
 

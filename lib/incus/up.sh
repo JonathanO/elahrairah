@@ -81,6 +81,13 @@ if [[ -n ${bastion:-} ]]; then
     m=$(component_dir "$c")/manual.md
     [[ -f $m ]] && incus file push -p "$m" "$bastion/srv/wiki/vendor/$c.md" -q
   done
+  # The pack's welcome.md (an email: headers, a blank line, the body) in the learner's mailbox.
+  w=$WARREN_WORLD/../welcome.md
+  if [[ -f $w ]]; then
+    { echo "From welcome  $(LC_ALL=C date -u '+%a %b %e %T %Y')"; echo "Date: $(date -R)"; echo "To: learner"
+      grep -v '^<!-- ELAHRAIRAH CANARY' "$w" | sed 's/^From />From /'; echo; } |
+      incus exec "$bastion" -- sh -c 'cat > /var/mail/learner && chown learner:mail /var/mail/learner && chmod 660 /var/mail/learner'
+  fi
   # Instructions for the learner's AI agent: the fair-play default, replaced by the pack's
   # agents.md or with its agents.append.md added.
   a=$WARREN_WORLD/agents.md; [[ -f $a ]] || a=$ELAHRAIRAH/components/bastion/AGENTS.md

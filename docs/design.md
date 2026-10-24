@@ -21,7 +21,7 @@ The value is in the **scenarios**, not the platform. Plenty of tools can run "a 
 A pack has one world: a small company that its scenarios are incidents in, one at a time.
 
 - Standalone worlds give the answer away by their shape (a world built around one service says the problem is that service). In a shared world, every scenario sees the same hosts and services.
-- Briefings describe symptoms only. Every host carries normal background noise, so the faulty part doesn't stand out.
+- The chat describes symptoms only. Every host carries normal background noise, so the faulty part doesn't stand out.
 - The world resets to its base snapshot between incidents.
 - **Tiers**: *small* (Incus hosts) and *standard* (plus a kind cluster). Each scenario declares the smallest tier that still hides its shape.
 - Later: campaign mode, several incidents at once.
@@ -40,6 +40,8 @@ Pack layout:
     agents.append.md   # optional: or added to the end of the default
     kind/              # optional (standard tier): kind.yaml, and up.sh to set the cluster up
   components/          # optional: the pack's own components
+  welcome.md           # the new starter's welcome: the company, the job, who's who (an email)
+  site/                # optional: the pack's "internet": vendor sites, forum posts, status pages (markdown)
   <challenge>/...
 ```
 
@@ -76,9 +78,9 @@ Real AWS on a stranger's account means leftovers are the main risk.
 ```
 <pack>/<id>/
   challenge.toml       # title, level (junior|mid|senior), tier (small|standard)
-  briefing.md          # the boss's email: symptoms only
+  chat                 # what colleagues say when the incident shows: symptoms only
   break                # starts the incident
-  trigger              # optional: blocks until the incident shows; then the briefing is delivered
+  trigger              # optional: blocks until the incident shows; then the chat starts
   check                # grades the live world from the host; exit 0 = pass, text report
   hints/1.md 2.md…     # static, in order
   solution/solve.sh    # reference fix
@@ -87,9 +89,9 @@ Real AWS on a stranger's account means leftovers are the main risk.
 ```
 
 - Scripts run from the challenge directory with `WARREN_WORLD` (the pack's world), `WARREN_TOOLS` (`tools/`, e.g. `console-probe.py`) and `INCUS_PROJECT` set.
-- `warren start <id>` resets the world, runs `break`, waits for `trigger` and shows the briefing; `warren check`, `hint`, `solve`. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes: every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. Where the test expects failure it sets `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. This is the main extensibility feature.
+- `warren start <id>` resets the world, runs `break`, and watches `trigger` in the background: the learner explores until the chat says something is wrong. `warren check`, `hint`, `solve`. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes: every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. Where the test expects failure it sets `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. This is the main extensibility feature.
 - A good `break` doesn't plant the fault; it changes something outside the world's own mess that wakes a latent one (a vendor update, growth, a new automation). Then the base world never contains the fix, and the visible mess doesn't say which incident is running.
-- Checks enforce the business constraints the briefing states (if the briefing says the service must stay up, restarting it every few minutes isn't a fix). They run on the host for now (a grader container later) and print text; JSON when a CLI needs it.
+- Checks enforce the business constraints the chat states (if the boss says the service must stay up, restarting it every few minutes isn't a fix). They run on the host for now (a grader container later) and print text; JSON when a CLI needs it.
 - Later, with the first scenario that needs each: two kinds (`fix`, and `diagnose` for faults whose real fix is too big for a session: the learner submits a reproduction and structured answers), hint triggers, per-run randomisation.
 - Packs are git repos. No registry. Format maps closely onto Killercoda / iximiuz layouts, so exporting stays cheap. TOML, not YAML (`serde_yaml` is archived).
 
@@ -99,6 +101,46 @@ Real AWS on a stranger's account means leftovers are the main risk.
 - Out-of-band console via a simulated **BMC** on a separate management network, to be discovered from the wiki. Real `login:` prompt, no autologin, no open root shells. Not built: on Incus the console exists (`incus console`), but giving the learner it without full Incus control is open.
 - Can't prevent `incus exec` on the learner's own machine; detect and report it later.
 - Bastion records shell history (feeds hints, postmortem timeline). Not built.
+
+## Playing
+
+### Outside the world: `warren serve`
+
+The learner's front door: a small web server on the host (Python standard library). It holds what would come from outside the company in real life: the training itself, and the internet.
+
+1. **Intro**: what this is, the rules (fair play, using AI), and setup (`warren doctor` checks the host's tools).
+2. **Welcome**: the pack's `welcome.md`, the new starter's first email: the company, the job, who's who. Also in the learner's mailbox on the bastion.
+3. **Explore**: `warren shell`, the wiki, the hosts. Nothing is broken yet.
+4. **Incidents**: the scenario list. Start one when ready; the chat says when something breaks. Check and hints are here too.
+5. **The internet**: the pack's `site/`, and each component's `manual.md` as its vendor's documentation (these move out of the in-world wiki).
+
+It listens twice. The learner's side (localhost) has everything. The world's side has only the chat, the mail and the internet, read-only: no hints, checks or controls. The bastion reaches it through an Incus proxy device (`bind=instance`), so the world can look things up online without seeing the game.
+
+### Chat
+
+Chat replaces the briefing email: it's how the learner finds out something is broken, as at work. A scenario scripts it in `chat`, so it works offline and in CI:
+
+```
+# when  who    what
+0       Sam    Help, the shop is down!
+40s     Alex   I'm getting errors on checkout too.
+3m      Sam    Last time this happened someone restarted the web server, see /srv/wiki/web.md
+fail    Sam    Still broken here, I'm afraid.
+pass    Sam    It's back! Thanks.
+```
+
+- `when` is a time after the incident shows (when `trigger` returns, or straight after `break` without one). `fail` lines answer each failed `warren check` in order (the last repeats); `pass` answers a passing one.
+- `who` is one word; `what` is a line of markdown: it can link to the internet, or name a wiki page.
+- The chat is derived from the challenge's `chat`, when the incident showed and the check results, so the game server keeps no state of its own.
+- Read it on the web page, with `warren chat` on the host, with `chat` on the bastion, or over MCP. The learner can't post yet: with NPC colleagues (see LLMs) they will.
+
+### MCP for agents
+
+The world's side also serves MCP (streamable HTTP, JSON responses), and the bastion's agent config points at it. Tools: the chat, the mail, and reading the internet. It shows the agent what the learner sees, never hints, checks or answers.
+
+### Inside the world
+
+In-world web services (the wiki, a status page) are library components on the world's own hosts, so they see the world's DNS and outages. The learner's browser isn't in the world, so a host can expose a port to the game's web page: `expose=80:Wiki` (an Incus proxy to a localhost port, listed by `warren serve`). A component can declare its own.
 
 ## Release path
 
@@ -157,9 +199,8 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 ## Todo
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
-- **Web entrypoint**, alongside the bastion (always there): a reverse proxy in the world, so it sees the world's DNS and outages. It serves the company wiki (the pack's `world/wiki/` markdown rendered to HTML) and every registered web interface: a component declares one (port, title), and so can a world's own app (a `hosts` option, e.g. `web=80:Helpdesk`).
+- **Playing** (above), not built yet: the world's side of `warren serve` and the bastion's `chat`; MCP; the internet (`site/`, vendor manuals moved out of the wiki); `expose=`; a library wiki component.
 - **Host actions for components**: a component can ask the host to act on the world, from a fixed list (power a host off, on, or cycle it), carried out by the game server. Needed for the library's PDU; never a general way out of the world.
-- **Chat**, from the web and the terminal. This is how a scenario tells the learner something is broken (the briefing arrives when `trigger` fires), and where NPC colleagues (see LLMs) talk.
 
 ## Open questions
 

@@ -1,6 +1,6 @@
 # elahrairah
 
-A framework for break-fix incidents for platform engineers. Each incident runs in a real world on your machine (Incus VMs and containers, optionally a kind cluster): you get a briefing, a bastion, and a live system to fix. `warren check` grades the live world.
+A framework for break-fix incidents for platform engineers. Each incident runs in a real world on your machine (Incus VMs and containers, optionally a kind cluster): colleagues tell you in chat that something's broken, and you get a bastion and a live system to fix. `warren check` grades the live world.
 
 Early days: a shell runner, Linux (or WSL) only.
 
@@ -15,10 +15,17 @@ Early days: a shell runner, Linux (or WSL) only.
 ## Use
 
 ```
+./warren doctor        # what's missing
 ./warren up            # the examples' world; `warren up <pack> standard` adds Kubernetes
+./warren serve         # the game's web page, http://localhost:7000: start there
+```
+
+Or from the terminal:
+
+```
 ./warren list
-./warren start web-down
-./warren shell         # you're on the bastion; the wiki is in /srv/wiki
+./warren start web-down  # then watch the chat; `warren chat` shows it again
+./warren shell           # you're on the bastion; the wiki is in /srv/wiki, your mail in `mail`
 ./warren hint
 ./warren check
 ./warren down
