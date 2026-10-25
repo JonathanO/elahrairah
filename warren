@@ -147,6 +147,8 @@ case $cmd in
     exit $ok ;;
   shell)
     [[ -s $state/bastion ]] || die "this world has no bastion"
+    [[ $(incus list "^$(cat "$state/bastion")\$" -c s -f csv 2>/dev/null) == RUNNING ]] ||
+      die "the bastion is off. Turn it back on from whatever powers it (the game page's Web tab), or warren reset"
     exec incus exec "$(cat "$state/bastion")" -- su - learner ;;
   hint)
     c=$(current) n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
