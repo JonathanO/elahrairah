@@ -23,7 +23,7 @@ usage: warren <command> [args]
   chat [-f]                    show the chat (-f: keep following)
   shell                        log in to the bastion
   hint                         show the next hint
-  check                        grade the current challenge
+  check [--full]               grade the current challenge (stops at the first failure; --full: the whole report)
   solve                        apply the reference solution (spoiler)
   test <challenge> [--wrong]   CI: reset, break, incident shows, check fails, solve, check passes;
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
@@ -81,7 +81,7 @@ begin() {  # challenge dir
 }
 
 check() { (cd "$1" && world ./check); }
-# Where the test expects failure: a check may stop at its first failed probe.
+# Where failure is expected (or nobody needs the whole report): a check may stop at its first failed probe.
 check_fails() { ! (cd "$1" && WARREN_FAIL_FAST=1 world ./check); }
 # Optional: blocks until the incident shows (what the chat is about); non-zero if it never does.
 trigger() { [[ ! -x $1/trigger ]] || (cd "$1" && world ./trigger); }
@@ -154,8 +154,10 @@ case $cmd in
     show "$c/hints/$n.md" ;;
   check)
     c=$(current)
-    if check "$c"; then r=pass; else r=fail; fi
+    if [[ ${1:-} == --full ]]; then check "$c" && r=pass || r=fail
+    else check_fails "$c" && r=fail || r=pass; fi
     echo "$(date +%s) $r" >> "$state/events"  # the chat answers it
+    echo "checks this incident: $(wc -l < "$state/events")"
     [[ $r == pass ]] ;;
   solve) c=$(current); (cd "$c" && world ./solution/solve.sh) ;;
   test)

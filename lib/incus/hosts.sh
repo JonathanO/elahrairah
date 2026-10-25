@@ -7,7 +7,8 @@
 # One host per line, in boot order. Options: cpu, memory, disk.<name>=<size> (an extra block disk,
 # VMs only, at /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_<name>), network=<net> (eth0 on a private
 # network instead of the shared one), nic.<dev>=<net> (an extra NIC on a private network),
-# config.<key>=<value> (any Incus instance setting), component=<name>, ssh=no.
+# config.<key>=<value> (any Incus instance setting), component=<name>, ssh=no, expose=<port>:<title> (a web
+# interface on the game's web page; containers only, _ for a space in the title).
 # Private networks are layer-2 bridges named warren-<net>, with no DHCP or routing: the world provides those.
 # Anything else is passed to the component's install.sh as an environment variable.
 export INCUS_PROJECT=warren

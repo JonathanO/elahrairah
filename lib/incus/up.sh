@@ -55,9 +55,16 @@ for h in "${hosts[@]}"; do
     incus file push -r -p "$(component_dir "$c")" "$h/tmp/component/" -q
     env=()
     for kv in ${opts[$h]}; do
-      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*) ;; *) env+=("$kv") ;; esac
+      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*) ;; *) env+=("$kv") ;; esac
     done
     incus exec "$h" -- env "${env[@]}" sh /tmp/component/install.sh "$h"
+    # Host actions (the component's `actions`): http://host-actions:7002/ on this host (a port of its own,
+    # so the component can listen on all addresses) is the game's fixed
+    # list of things it does to the world from outside (power a host off, on, cycle it).
+    if [[ -f $(component_dir "$c")/actions ]]; then
+      incus config device add "$h" host-actions proxy bind=instance listen=tcp:127.0.0.81:7002 connect=tcp:127.0.0.1:7002 -q
+      incus exec "$h" -- sh -c 'echo "127.0.0.81 host-actions" >> /etc/hosts'
+    fi
   fi
   if [[ -f $WARREN_WORLD/provision.sh ]]; then
     incus file push "$WARREN_WORLD/provision.sh" "$h/tmp/provision.sh" -q
@@ -75,12 +82,13 @@ if [[ -n ${bastion:-} ]]; then
     incus exec "$h" -- su learner -c "mkdir -p ~/.ssh && echo '$key' >> ~/.ssh/authorized_keys"
   done
   [[ -d $WARREN_WORLD/wiki ]] && incus file push -r -p "$WARREN_WORLD/wiki" "$bastion/srv/wiki/" -q
-  # Vendor manuals: a component's manual.md.
-  for h in "${hosts[@]}"; do
-    c=$(opt "$h" component); [[ -n $c ]] || continue
-    m=$(component_dir "$c")/manual.md
-    [[ -f $m ]] && incus file push -p "$m" "$bastion/srv/wiki/vendor/$c.md" -q
-  done
+  # The way out: http://internet/ on the bastion is the world's side of `warren serve` (chat, the
+  # internet, MCP for agents).
+  incus config device add "$bastion" internet proxy bind=instance listen=tcp:127.0.0.80:80 connect=tcp:127.0.0.1:7001 -q
+  incus exec "$bastion" -- sh -c 'echo "127.0.0.80 internet" >> /etc/hosts'
+  echo '{"mcpServers": {"internet": {"type": "http", "url": "http://internet/mcp"}}}' |
+    incus exec "$bastion" -- su learner -c 'cat > ~/.mcp.json'
+  echo '{"enabledMcpjsonServers": ["internet"]}' | incus exec "$bastion" -- su learner -c 'mkdir -p ~/.claude && cat > ~/.claude/settings.json'
   # The pack's welcome.md (an email: headers, a blank line, the body) in the learner's mailbox.
   w=$WARREN_WORLD/../welcome.md
   if [[ -f $w ]]; then
@@ -96,6 +104,28 @@ if [[ -n ${bastion:-} ]]; then
   incus exec "$bastion" -- sh -c 'cd /home/learner && echo @AGENTS.md > CLAUDE.md && chown learner:learner AGENTS.md CLAUDE.md'
   echo "$bastion" > "$WARREN_STATE/bastion"
 fi
+
+# Web interfaces in the world (expose=<port>:<title>), on the learner's localhost from 7100 up, for the
+# game's web page.
+: > "$WARREN_STATE/expose"
+p=7100
+for h in "${hosts[@]}"; do
+  for kv in ${opts[$h]}; do
+    [[ $kv == expose=* ]] || continue
+    kv=${kv#expose=}
+    incus config device add "$h" "expose-${kv%%:*}" proxy listen=tcp:127.0.0.1:$p connect=tcp:127.0.0.1:${kv%%:*} -q
+    echo "$p $h ${kv#*:}" >> "$WARREN_STATE/expose"
+    p=$((p + 1))
+  done
+done
+
+# Vendor manuals (a component's manual.md), for the internet.
+rm -rf "$WARREN_STATE/vendor" && mkdir -p "$WARREN_STATE/vendor"
+for h in "${hosts[@]}"; do
+  c=$(opt "$h" component); [[ -n $c ]] || continue
+  m=$(component_dir "$c")/manual.md
+  [[ -f $m ]] && cp "$m" "$WARREN_STATE/vendor/$c.md"
+done
 
 # Snapshot; that also reboots everything into its provisioned state, in boot order.
 "$lib/snapshot.sh"

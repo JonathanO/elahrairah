@@ -11,7 +11,7 @@ The value is in the **scenarios**, not the platform. Plenty of tools can run "a 
 ## Repos
 
 - **elahrairah** (this): the runner, building and resetting worlds, the challenge contract, `warren test`, a few built-in components (the bastion).
-- **elahrairah-library**: reusable, configurable components a world can include: the log box (Efrafa Labs Agentic Blockchain), and later a CDN, load balancer, forge. Advanced ones emulate a subset of a real vendor system, and expose behaviour for scenario authors to configure (and to switch on from `break`). A web UI for them would be nice, not essential.
+- **elahrairah-library**: reusable, configurable components a world can include: the log box (Efrafa Labs Agentic Blockchain), a remote power strip (Kehaar PDU), and later a CDN, load balancer, forge. Advanced ones emulate a subset of a real vendor system, and expose behaviour for scenario authors to configure (and to switch on from `break`). A web UI for them would be nice, not essential.
 - **elahrairah-examples**: very simple scenarios that show how to use it. Not the exciting war stories.
 - **Scenario packs**: anyone's repos, with their own worlds and scenarios.
 - **Naming:** the framework is Watership Down themed (elahrairah, warren, Efrafa). Each pack has its own theme for its company, characters and story. Library components keep their framework names inside a pack's world.
@@ -45,7 +45,7 @@ Pack layout:
   <challenge>/...
 ```
 
-`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`; anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list and an optional `manual.md` (the vendor's manual, in the wiki under `vendor/`). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
+`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
 
 `warren up` builds the images, creates every host, runs each host's component and `provision.sh`, pins each host's IPv4 address, gives the bastion's learner key to every host, and snapshots the lot (VM data disks too). `warren reset` restores the snapshot and boots in `hosts` order; the kind cluster is recreated.
 
@@ -89,8 +89,9 @@ Real AWS on a stranger's account means leftovers are the main risk.
 ```
 
 - Scripts run from the challenge directory with `WARREN_WORLD` (the pack's world), `WARREN_TOOLS` (`tools/`, e.g. `console-probe.py`) and `INCUS_PROJECT` set.
-- `warren start <id>` resets the world, runs `break`, and watches `trigger` in the background: the learner explores until the chat says something is wrong. `warren check`, `hint`, `solve`. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes: every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. Where the test expects failure it sets `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. This is the main extensibility feature.
+- `warren start <id>` resets the world, runs `break`, and watches `trigger` in the background: the learner explores until the chat says something is wrong. `warren check`, `hint`, `solve`. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes: every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. `warren check` (unless `--full`) and the test where it expects failure set `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. A pass always runs the whole check. Every check is counted, so passing on the fourteenth try shows. This is the main extensibility feature.
 - A good `break` doesn't plant the fault; it changes something outside the world's own mess that wakes a latent one (a vendor update, growth, a new automation). Then the base world never contains the fix, and the visible mess doesn't say which incident is running.
+- Checks don't wait for the fault: they bring forward the events that wake it (a cron job's next run, a burst of customers, a certificate's expiry date), so a check takes minutes, not a day. Only events outside the learner's control: never one the world's own config owns, which the learner may rightly have changed or removed.
 - Checks enforce the business constraints the chat states (if the boss says the service must stay up, restarting it every few minutes isn't a fix). They run on the host for now (a grader container later) and print text; JSON when a CLI needs it.
 - Later, with the first scenario that needs each: two kinds (`fix`, and `diagnose` for faults whose real fix is too big for a session: the learner submits a reproduction and structured answers), hint triggers, per-run randomisation.
 - Packs are git repos. No registry. Format maps closely onto Killercoda / iximiuz layouts, so exporting stays cheap. TOML, not YAML (`serde_yaml` is archived).
@@ -114,7 +115,7 @@ The learner's front door: a small web server on the host (Python standard librar
 4. **Incidents**: the scenario list. Start one when ready; the chat says when something breaks. Check and hints are here too.
 5. **The internet**: the pack's `site/`, and each component's `manual.md` as its vendor's documentation (these move out of the in-world wiki).
 
-It listens twice. The learner's side (localhost) has everything. The world's side has only the chat, the mail and the internet, read-only: no hints, checks or controls. The bastion reaches it through an Incus proxy device (`bind=instance`), so the world can look things up online without seeing the game.
+It listens three times. The learner's side (localhost:7000) has everything. A third is for host actions (below). The world's side (localhost:7001) has only the chat and the internet, read-only: no hints, checks or controls. The bastion reaches it as `http://internet/` through an Incus proxy device (`bind=instance`), so the world can look things up online without seeing the game. On the bastion, `chat [-f]` reads the chat and `mail` the welcome email.
 
 ### Chat
 
@@ -136,11 +137,15 @@ pass    Sam    It's back! Thanks.
 
 ### MCP for agents
 
-The world's side also serves MCP (streamable HTTP, JSON responses), and the bastion's agent config points at it. Tools: the chat, the mail, and reading the internet. It shows the agent what the learner sees, never hints, checks or answers.
+The world's side also serves MCP at `http://internet/mcp` (streamable HTTP, JSON responses), and `~learner/.mcp.json` on the bastion points at it. Tools: `chat`, and `internet` (list or read a page). It shows the agent what the learner sees, never hints, checks or answers.
 
 ### Inside the world
 
-In-world web services (the wiki, a status page) are library components on the world's own hosts, so they see the world's DNS and outages. The learner's browser isn't in the world, so a host can expose a port to the game's web page: `expose=80:Wiki` (an Incus proxy to a localhost port, listed by `warren serve`). A component can declare its own.
+In-world web services (the wiki, a status page) are library components on the world's own hosts, so they see the world's DNS and outages. The learner's browser isn't in the world, so a host can expose a port to the game's web page: `expose=80:Wiki` (an Incus proxy from localhost:7100 and up; containers only, `_` for a space in the title).
+
+### Host actions
+
+Some components act on the world from outside it, as real hardware would: a PDU's outlets cut a host's power. Nothing in the world can reach Incus, so a component that lists them in `actions` gets `http://host-actions:7002/` on its host, the game's third listener (localhost:7002, containers only), with a fixed list: `GET /power/<host>` (on or off), `POST /power/<host>/off|on|cycle` (hard). Only the world's own hosts; never a general way out. The learner can't reach it directly (the bastion doesn't have it), only through the component's interfaces. Needs `warren serve` running, like the chat.
 
 ## Release path
 
@@ -199,8 +204,8 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 ## Todo
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
-- **Playing** (above), not built yet: the world's side of `warren serve` and the bastion's `chat`; MCP; the internet (`site/`, vendor manuals moved out of the wiki); `expose=`; a library wiki component.
-- **Host actions for components**: a component can ask the host to act on the world, from a fixed list (power a host off, on, or cycle it), carried out by the game server. Needed for the library's PDU; never a general way out of the world.
+- **Playing** (above), not built yet: a library wiki component, the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
+- **Host actions**: hosts on two PDUs (dual power supplies: off only when both are). Kubernetes nodes.
 
 ## Open questions
 

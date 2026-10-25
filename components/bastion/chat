@@ -1,0 +1,12 @@
+#!/bin/sh
+# chat [-f]: the company chat (-f: keep following).
+n=0
+while :; do
+  out=$(curl -sf http://internet/chat) || { echo "chat: can't reach it (is warren serve running?)" >&2; exit 1; }
+  total=$(printf '%s' "$out" | grep -c '')
+  [ "$total" -lt "$n" ] && n=0  # a new incident
+  [ -n "$out" ] && printf '%s\n' "$out" | tail -n +$((n + 1))
+  n=$total
+  [ "${1:-}" = -f ] || exit 0
+  sleep 5
+done
