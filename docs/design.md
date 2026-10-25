@@ -145,7 +145,7 @@ In-world web services (the wiki, a status page) are library components on the wo
 
 ### Host actions
 
-Some components act on the world from outside it, as real hardware would: a PDU's outlets cut a host's power. Nothing in the world can reach Incus, so a component that lists them in `actions` gets `http://host-actions:7002/` on its host, the game's third listener (localhost:7002, containers only), with a fixed list: `GET /power/<host>` (on or off), `POST /power/<host>/off|on|cycle` (hard). Only the world's own hosts; never a general way out. The learner can't reach it directly (the bastion doesn't have it), only through the component's interfaces. Needs `warren serve` running, like the chat.
+Some components act on the world from outside it, as real hardware or a cloud provider would: a PDU's outlets cut a host's power, a cloud console stops an instance or shows its serial console. Nothing in the world can reach Incus, so a component that lists them in `actions` gets `http://host-actions:7002/` on its host, the game's third listener (localhost:7002, containers only), with a fixed list (`lib/game.py`): the world's hosts and their state, power on, off (hard), cycle and graceful shutdown, the console log, the interactive serial console as a byte stream (a real `login:` prompt, nothing more), and `POST /feeds/<host>` (body `host,host`: what this host powers). Powering a host off powers off what it feeds, down the chain (a PDU plugged into another PDU), and powering it on brings back what that turned off. Only the world's own hosts; never a general way out. The learner can't reach it directly (the bastion doesn't have it), only through the component's interfaces. Needs `warren serve` running, like the chat.
 
 ## Release path
 
@@ -212,4 +212,4 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 1. Final name.
 2. Faster kind reset (it recreates the cluster, ~4 min).
 3. Bastion access to the kind cluster (today Kubernetes scenarios are worked from the host).
-4. Learner console access on Incus without full Incus control.
+4. ~~Learner console access on Incus without full Incus control.~~ Through a component: the library's cloud console has one, over host actions.

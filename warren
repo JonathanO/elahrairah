@@ -65,6 +65,7 @@ has_kind() { kind get clusters 2>/dev/null | grep -qx warren-k8s; }
 world() { WARREN_WORLD=$(active)/world "$@"; }
 
 reset_world() {  # [tier]
+  rm -rf "$state/fed-off"  # what host actions turned off (lib/game.py): the reset turns it all on
   world "$root/lib/incus/reset.sh"
   if [[ ${1:-} == standard ]] || { [[ -z ${1:-} ]] && has_kind; }; then
     world "$root/lib/kind/up.sh"  # ponytail: recreates the cluster (~4 min); add a faster reset if it hurts
@@ -107,7 +108,7 @@ case $cmd in
     has_kind && "$root/lib/kind/down.sh"
     "$root/lib/incus/down.sh"
     end_incident
-    rm -f "$state/pack" "$state/bastion" ;;
+    rm -rf "$state/pack" "$state/bastion" "$state/feeds" "$state/fed-off" ;;
   reset) active >/dev/null; reset_world ;;
   list)
     for p in $(each_pack); do

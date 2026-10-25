@@ -9,7 +9,7 @@ vendor/ (the world's components' manuals).
 (localhost:7001: the chat, the internet and MCP, read-only), which the bastion reaches as http://internet/;
 and host actions (localhost:7002), which only hosts whose component declares them can reach.
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, pty, re, select, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -284,34 +284,131 @@ def incus(*args):
 
 
 class Actions(Handler):
-    """A fixed list, for components that act on the world from outside it (a PDU): power a host off,
-    on, or cycle it. Never a general way out."""
+    """A fixed list, for components that act on the world from outside it (a PDU, a cloud console).
+    Never a general way out: only the world's own hosts, and nothing a learner couldn't do at the rack.
+
+      GET  /instances                      the world's hosts: name, state, type, cpu, memory, address
+      GET  /power/<host>                   on|off
+      POST /power/<host>/off|on|cycle      hard
+      POST /power/<host>/shutdown          graceful (ACPI, or SIGPWR for a container), in the background
+      GET  /console-log/<host>             what the console has printed
+      GET  /console/<host>                 with Upgrade: console, the serial console as a raw byte stream
+      POST /feeds/<host>                   "host,host": what this host powers
+
+    Powering a host off powers off what it feeds, and so on down; powering it on brings back what that
+    turned off.
+    """
     names = ('host-actions',)
 
-    def target(self):
+    def target(self, kind):
         path = self.path.strip('/').split('/')
-        if not self.local() or len(path) < 2 or path[0] != 'power' or path[1] not in world_hosts():
+        if not self.local() or len(path) < 2 or path[0] != kind or path[1] not in world_hosts():
             return None
         return path
 
-    def do_GET(self):  # /power/<host>: on|off
-        path = self.target()
-        if not path or len(path) != 2:
-            return self.send('not found\n', 'text/plain', 404)
-        st = incus('list', f'^{path[1]}$', '-c', 's', '-f', 'csv').stdout.strip()
-        self.send('on\n' if st == 'RUNNING' else 'off\n', 'text/plain')
+    def do_GET(self):
+        if self.local() and self.path == '/instances':
+            return self.send(instances())
+        path = self.target('power')
+        if path and len(path) == 2:
+            return self.send('on\n' if running(path[1]) else 'off\n', 'text/plain')
+        path = self.target('console-log')
+        if path and len(path) == 2:
+            return self.send(incus('console', path[1], '--show-log').stdout, 'text/plain')
+        path = self.target('console')
+        if path and len(path) == 2 and self.headers.get('Upgrade') == 'console':
+            return self.console(path[1])
+        self.send('not found\n', 'text/plain', 404)
 
-    def do_POST(self):  # /power/<host>/off|on|cycle
-        path = self.target()
-        cmd = {'off': ['stop', '--force'], 'on': ['start'], 'cycle': ['restart', '--force']}.get(path[2]) \
-            if path and len(path) == 3 else None
-        if not cmd:
+    def console(self, h):
+        """Relay the console until either side hangs up."""
+        self.send_response(101)
+        self.send_header('Upgrade', 'console')
+        self.send_header('Connection', 'Upgrade')
+        self.end_headers()
+        self.wfile.flush()
+        master, slave = pty.openpty()
+        proc = subprocess.Popen(['incus', 'console', h], stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        os.close(slave)
+        sock = self.connection
+        try:
+            while proc.poll() is None:
+                r, _, _ = select.select([sock, master], [], [], 1)
+                if sock in r:
+                    data = sock.recv(4096)
+                    if not data:
+                        break
+                    os.write(master, data)
+                if master in r:  # without incus's own hint: the world's consoles aren't incus's
+                    os.write(sock.fileno(), os.read(master, 4096).replace(b'To detach from the console, press: <ctrl>+a q\n\r', b''))
+        except OSError:
+            pass
+        finally:
+            proc.kill()
+            os.close(master)
+        self.close_connection = True
+
+    def do_POST(self):  # /power/<host>/off|on|cycle, /feeds/<host>
+        path = self.target('feeds')
+        if path and len(path) == 2:
+            body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
+            fed = [h for h in body.strip().split(',') if h in world_hosts()]
+            (state / 'feeds').mkdir(exist_ok=True)
+            (state / 'feeds' / path[1]).write_text('\n'.join(fed))
+            return self.send('ok\n', 'text/plain')
+        path = self.target('power')
+        if path and len(path) == 3 and path[2] == 'shutdown':
+            threading.Thread(target=incus, args=('stop', '--timeout', '120', path[1]), daemon=True).start()
+            return self.send('shutting down\n', 'text/plain', 202)
+        if not path or len(path) != 3 or path[2] not in ('off', 'on', 'cycle'):
             return self.send('not found\n', 'text/plain', 404)
-        res = incus(*cmd, path[1])
-        if res.returncode and cmd[0] == 'restart':  # cycling an outlet that's off just turns it on
-            res = incus('start', path[1])
-        ok = res.returncode == 0 or 'already' in res.stderr
-        self.send('ok\n' if ok else res.stderr, 'text/plain', 200 if ok else 500)
+        err = power_off(path[1]) if path[2] != 'on' else None
+        err = err or power_on(path[1]) if path[2] != 'off' else err
+        self.send(err or 'ok\n', 'text/plain', 500 if err else 200)
+
+
+def instances():
+    out = []
+    for i in json.loads(incus('list', '-f', 'json').stdout or '[]'):
+        if i['name'] not in world_hosts():
+            continue
+        nets = (i.get('state') or {}).get('network') or {}
+        addr = next((a['address'] for n, d in nets.items() if n != 'lo' for a in d.get('addresses', [])
+                     if a['family'] == 'inet'), None)
+        out.append({'name': i['name'], 'state': 'running' if i['status'] == 'Running' else 'stopped',
+                    'type': i['type'], 'cpu': i['config'].get('limits.cpu', ''),
+                    'memory': i['config'].get('limits.memory', ''), 'address': addr})
+    return out
+
+
+def running(h):
+    return incus('list', f'^{h}$', '-c', 's', '-f', 'csv').stdout.strip() == 'RUNNING'
+
+
+def lines(path):
+    return path.read_text().split() if path.is_file() else []
+
+
+def power_off(h):
+    """Hard off, and everything it feeds that's on (remembered, for power_on)."""
+    for f in lines(state / 'feeds' / h):
+        if running(f):
+            (state / 'fed-off').mkdir(exist_ok=True)
+            with open(state / 'fed-off' / h, 'a') as out:
+                out.write(f + '\n')
+            power_off(f)
+    res = incus('stop', '--force', h)
+    return None if res.returncode == 0 or 'already' in res.stderr else res.stderr
+
+
+def power_on(h):
+    res = incus('start', h)
+    if res.returncode and 'already' not in res.stderr:
+        return res.stderr
+    for f in lines(state / 'fed-off' / h):
+        power_on(f)
+    (state / 'fed-off' / h).unlink(missing_ok=True)
+    return None
 
 
 def serve(port):
