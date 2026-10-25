@@ -119,12 +119,13 @@ for h in "${hosts[@]}"; do
   done
 done
 
-# Vendor manuals (a component's manual.md), for the internet.
+# Vendor manuals (a component's manual.md, and vendor/*.md under their own names), for the internet.
 rm -rf "$WARREN_STATE/vendor" && mkdir -p "$WARREN_STATE/vendor"
 for h in "${hosts[@]}"; do
   c=$(opt "$h" component); [[ -n $c ]] || continue
-  m=$(component_dir "$c")/manual.md
-  [[ -f $m ]] && cp "$m" "$WARREN_STATE/vendor/$c.md"
+  d=$(component_dir "$c")
+  [[ -f $d/manual.md ]] && cp "$d/manual.md" "$WARREN_STATE/vendor/$c.md"
+  [[ -d $d/vendor ]] && cp "$d"/vendor/*.md "$WARREN_STATE/vendor/"
 done
 
 # Snapshot; that also reboots everything into its provisioned state, in boot order.

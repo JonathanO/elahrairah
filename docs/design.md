@@ -45,7 +45,7 @@ Pack layout:
   <challenge>/...
 ```
 
-`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
+`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`; a component sold under several names puts one per name in `vendor/`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
 
 `warren up` builds the images, creates every host, runs each host's component and `provision.sh`, pins each host's IPv4 address, gives the bastion's learner key to every host, and snapshots the lot (VM data disks too). `warren reset` restores the snapshot and boots in `hosts` order; the kind cluster is recreated.
 
@@ -113,7 +113,7 @@ The learner's front door: a small web server on the host (Python standard librar
 2. **Welcome**: the pack's `welcome.md`, the new starter's first email: the company, the job, who's who. Also in the learner's mailbox on the bastion.
 3. **Explore**: `warren shell`, the wiki, the hosts. Nothing is broken yet.
 4. **Incidents**: the scenario list. Start one when ready; the chat says when something breaks. Check and hints are here too.
-5. **The internet**: the pack's `site/`, and each component's `manual.md` as its vendor's documentation (these move out of the in-world wiki).
+5. **The internet**: the pack's `site/`, and each component's manuals as its vendor's documentation (these move out of the in-world wiki).
 
 It listens three times. The learner's side (localhost:7000) has everything. A third is for host actions (below). The world's side (localhost:7001) has only the chat and the internet, read-only: no hints, checks or controls. The bastion reaches it as `http://internet/` through an Incus proxy device (`bind=instance`), so the world can look things up online without seeing the game. On the bastion, `chat [-f]` reads the chat and `mail` the welcome email.
 
