@@ -37,7 +37,9 @@ if [ "$K8S_ROLE" = worker ]; then
   exit 0
 fi
 
-case $CNI in cilium*) proxy=--skip-phases=addon/kube-proxy ;; *) proxy= ;; esac  # Cilium replaces kube-proxy
+# Cilium replaces kube-proxy; K8S_KUBE_PROXY=off for a pack's own CNI that does too.
+case $CNI in cilium*) kp=off ;; *) kp=on ;; esac
+proxy=; [ "${K8S_KUBE_PROXY:-$kp}" = off ] && proxy=--skip-phases=addon/kube-proxy
 kubeadm init --token "$TOKEN" --token-ttl 0 --pod-network-cidr 10.244.0.0/16 $proxy $skip
 export KUBECONFIG=/etc/kubernetes/admin.conf
 case $CNI in

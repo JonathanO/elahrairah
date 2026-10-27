@@ -39,7 +39,6 @@ Pack layout:
     agents.md          # optional: replaces the learner's AI agent instructions (default: components/bastion/AGENTS.md)
     agents.append.md   # optional: or added to the end of the default
     k8s/up.sh          # optional (standard tier): sets the cluster up (add-ons, apps), with KUBECONFIG set
-    kind/              # old (standard tier): kind.yaml and up.sh, until packs move to Kubernetes nodes as hosts
   components/          # optional: the pack's own components
   welcome.md           # the new starter's welcome: the company, the job, who's who (an email)
   site/                # optional: the pack's "internet": vendor sites, forum posts, status pages (markdown)
@@ -48,7 +47,7 @@ Pack layout:
 
 `hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world), `tier=standard` (only in standard worlds); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`; a component sold under several names puts one per name in `vendor/`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
 
-`warren up` builds the images, creates every host, runs each host's component and `provision.sh`, pins each host's IPv4 address, gives the bastion's learner key to every host, and snapshots the lot (VM data disks too). `warren reset` restores the snapshot and boots in `hosts` order; the kind cluster is recreated.
+`warren up` builds the images, creates every host, runs each host's component and `provision.sh`, pins each host's IPv4 address, gives the bastion's learner key to every host, and snapshots the lot (VM data disks too). `warren reset` restores the snapshot and boots in `hosts` order.
 
 ## Runtimes
 
@@ -70,7 +69,7 @@ kube1    vm   tier=standard cpu=2 memory=1536MiB component=k8s K8S_ROLE=control-
 node1    vm   tier=standard cpu=2 memory=1GiB component=k8s K8S_ROLE=worker K8S_CONTROL_PLANE=kube1
 ```
 
-Options: `K8S_CNI` (`flannel`, the default; `calico`; `cilium`, without L7; `cilium-l7`; `none`, for the pack's `k8s/up.sh` to install its own), `K8S_VERSION` (`1.36`). Control plane first in `hosts`: workers join it as they're provisioned. Then `warren up` waits for the cluster, runs the pack's `world/k8s/up.sh` with `KUBECONFIG` set, gives the bastion `kubectl` and the admin kubeconfig, and snapshots. Every world script (break, check, solve) gets `KUBECONFIG` too. After a reset or snapshot, start waits until every node and running pod is Ready.
+Options: `K8S_CNI` (`flannel`, the default; `calico`; `cilium`, without L7; `cilium-l7`; `none`, for the pack's `k8s/up.sh` to install its own), `K8S_KUBE_PROXY=off` (for a pack's own CNI that replaces it; Cilium's is off already), `K8S_VERSION` (`1.36`). Control plane first in `hosts`: workers join it as they're provisioned. Then `warren up` waits for the API, runs the pack's `world/k8s/up.sh` with `KUBECONFIG` set, waits for every node and pod to be Ready, gives the bastion `kubectl` and the admin kubeconfig, and snapshots. Every world script (break, check, solve) gets `KUBECONFIG` too. After a reset or snapshot, start waits until every node and running pod is Ready.
 
 - PDU, cloud console, serial console and ssh from the bastion work on nodes as on any host. The bastion gets a kubeconfig; the API is on the world's network.
 - The cluster is in the `base` snapshot. Spike (Debian trixie VMs, containerd 1.7 from Debian, Kubernetes 1.36 via kubeadm, Cilium 1.20): restore and boot, API up in ~22 s, every kube-system pod Ready and a new pod resolving a Service in 48 s. First build ~3 min.
@@ -226,7 +225,7 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
 - **Playing** (above), not built yet: a library wiki component, the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
 - **Host actions**: hosts on two PDUs (dual power supplies: off only when both are).
-- **Kubernetes**: move packs off kind, then drop it. The managed control plane in the cloud console.
+- **Kubernetes**: the managed control plane in the cloud console.
 - **macOS**: Incus in a Lima VM. Incus VMs need nested virtualization (Apple silicon M3 or later, macOS 15); M1/M2 get containers only. Needs arm64 images. A container fallback for `vm` hosts would run most worlds there; scenarios that need a real kernel, disks, boot or clock (or isolated Kubernetes nodes) declare it and are skipped.
 
 ## Open questions

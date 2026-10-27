@@ -10,7 +10,7 @@ Early days: a shell runner, Linux (or WSL) only.
 ## Needs
 
 - Incus, with your user in `incus-admin`. On WSL: `nestedVirtualization=true`, systemd, the Zabbly packages. A storage pool with room for the pack's world.
-- For Kubernetes scenarios: room for the nodes (VMs, 1–1.5 GiB each) and whatever the pack's cluster setup needs on your machine (often `kubectl`). Packs still on kind also need Docker and [kind](https://kind.sigs.k8s.io/).
+- For Kubernetes scenarios: room for the nodes (VMs, 1–1.5 GiB each) and whatever the pack's cluster setup needs on your machine (often `kubectl`).
 
 ## Use
 

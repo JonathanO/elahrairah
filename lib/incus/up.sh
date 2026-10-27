@@ -132,9 +132,11 @@ done
 # KUBECONFIG set), and kubectl with the same kubeconfig for the learner on the bastion.
 rm -f "$WARREN_STATE/kubeconfig"
 if [[ -n $k8s_cp ]]; then
-  k8s_wait
+  # Just the API first: with K8S_CNI=none, nodes are Ready only once the pack's up.sh installs a CNI.
+  k8s_wait api
   incus file pull "$k8s_cp/etc/kubernetes/admin.conf" "$WARREN_STATE/kubeconfig" -q
   [[ -x $WARREN_WORLD/k8s/up.sh ]] && (cd "$WARREN_WORLD/k8s" && KUBECONFIG=$WARREN_STATE/kubeconfig ./up.sh)
+  k8s_wait
   if [[ -n ${bastion:-} ]]; then
     incus file pull "$k8s_cp/usr/bin/kubectl" "$WARREN_STATE/kubectl" -q
     incus file push "$WARREN_STATE/kubectl" "$bastion/usr/local/bin/kubectl" --mode 0755 -q

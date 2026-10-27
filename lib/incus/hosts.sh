@@ -35,10 +35,11 @@ volumes() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ 
 # The Kubernetes control plane, if the world has one (component=k8s, K8S_ROLE=control-plane).
 k8s_cp=
 for h in "${hosts[@]}"; do [[ $(opt "$h" component) == k8s && $(opt "$h" K8S_ROLE) == control-plane ]] && k8s_cp=$h; done
-# Wait until the cluster is back: API up, every node and every running pod Ready.
+# Wait until the cluster is back: API up, every node and every running pod Ready (with "api", just the API).
 k8s_wait() {
   local k=(incus exec "$k8s_cp" -- kubectl --kubeconfig /etc/kubernetes/admin.conf) end=$((SECONDS + 600))
   until "${k[@]}" get --raw /readyz >/dev/null 2>&1; do ((SECONDS < end)) || return 1; sleep 2; done
+  [[ ${1:-} == api ]] && return
   "${k[@]}" wait --for=condition=Ready node --all --timeout=600s >/dev/null &&
     "${k[@]}" wait --for=condition=Ready pod -A --all --field-selector=status.phase!=Succeeded --timeout=600s >/dev/null
 }

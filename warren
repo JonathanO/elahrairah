@@ -61,7 +61,6 @@ find_challenge() {
 current() { [[ -s $state/current ]] || die "no challenge started (warren start <challenge>)"; cat "$state/current"; }
 field() { sed -n "s/^$2 *= *\"\(.*\)\"/\1/p" "$1/challenge.toml"; }
 show() { grep -v '^<!-- ELAHRAIRAH CANARY' "$1"; }
-has_kind() { kind get clusters 2>/dev/null | grep -qx warren-k8s; }
 tier() { cat "$state/tier" 2>/dev/null || echo small; }
 # World scripts get the pack's world, its tier and, with a Kubernetes cluster, its admin kubeconfig.
 world() {
@@ -72,9 +71,6 @@ world() {
 reset_world() {
   rm -rf "$state/fed-off"  # what host actions turned off (lib/game.py): the reset turns it all on
   world "$root/lib/incus/reset.sh"
-  # A kind cluster isn't in the snapshot: recreate it (~4 min). Clusters on world hosts are.
-  has_kind && world "$root/lib/kind/up.sh"
-  return 0
 }
 
 begin() {  # challenge dir
@@ -105,11 +101,8 @@ case $cmd in
     echo "$tier" > "$state/tier"
     end_incident
     world "$root/lib/incus/up.sh"
-    # ponytail: kind until every pack has moved to Kubernetes nodes as world hosts (component k8s)
-    [[ $tier == standard && -d $pack/world/kind ]] && world "$root/lib/kind/up.sh"
     echo "world is up: warren list" ;;
   down)
-    has_kind && "$root/lib/kind/down.sh"
     "$root/lib/incus/down.sh"
     end_incident
     rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" ;;
@@ -145,9 +138,7 @@ case $cmd in
       if incus project list >/dev/null 2>&1 </dev/null; then echo "ok        incus access"
       else echo "missing   incus access: add yourself to the incus-admin group, then log in again"; ok=1; fi
     fi
-    have kind optional "for the standard tier: https://kind.sigs.k8s.io/"
-    have kubectl optional "for the standard tier: https://kubernetes.io/docs/tasks/tools/"
-    have docker optional "for the standard tier (kind runs on it): https://docs.docker.com/engine/install/"
+    have kubectl optional "for packs whose cluster setup runs it: https://kubernetes.io/docs/tasks/tools/"
     exit $ok ;;
   shell)
     [[ -s $state/bastion ]] || die "this world has no bastion"
