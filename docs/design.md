@@ -60,6 +60,18 @@ Pick the cheapest runtime in which the failure is still real. Only fake what the
 | `compose` | Not yet | For a zero-setup first example, if Incus on WSL proves too much of a barrier. Second class for real scenarios. |
 | `aws` | Things only AWS does for real: IAM, SGs/VPC, IMDS, EBS, EC2 serial console | Learner's own account. Ephemeral per session. Self-managed k8s (k3s on EC2), **not EKS**. Not built. |
 
+### Kubernetes nodes as world hosts (planned, replaces kind)
+
+kind nodes are privileged Docker containers on the learner's machine: outside the world (the bastion can't reach the API), a way out to the host, no PDU outlet or real console, and a reset recreates the cluster (~4 min). Instead, each node is a world host (an Incus VM), with Kubernetes installed by kubeadm (what kind runs inside its nodes anyway).
+
+- PDU, cloud console, serial console and ssh from the bastion work on nodes as on any host. The bastion gets a kubeconfig; the API is on the world's network.
+- The cluster is in the `base` snapshot. Spike (Debian trixie VMs, containerd 1.7 from Debian, Kubernetes 1.36 via kubeadm, Cilium 1.20): restore and boot, API up in ~22 s, every kube-system pod Ready and a new pod resolving a Service in 48 s. First build ~3 min.
+- Sizes: control plane 1.5 GiB (uses ~1 GiB), workers 1 GiB (use ~620 MiB with Cilium and Envoy). 768 MiB workers ran out with Cilium. kubeadm's control plane memory check is skipped.
+- Debian's containerd looks for CNI plugins in `/usr/lib/cni`; CNIs install into `/opt/cni/bin`. Set `bin_dir`.
+- CNI is the pack's choice: a simple default; Calico for network policies only; Cilium without L7 (no Envoy, like GKE); Cilium with Envoy. Cilium only where the pack needs it.
+- Optional fake managed Kubernetes: the control plane host is hidden (no learner ssh, not in the console's instance list). The cloud console gets a Kubernetes page: version, endpoint, provider-managed add-ons (which the provider rolls), control plane settings and control plane logs. A pack can set control plane flags that the learner can only read there, as on a real managed service.
+- Memory: with Incus's defaults a VM costs its full `limits.memory` from boot (guest RAM is shared memfd, all of it resident: host `Shmem` = the VMs' sizes). So KSM merges nothing (shared memory isn't mergeable, `mem-merge=on` or not), and free page reporting (`raw.qemu.conf`, balloon `free-page-reporting`) gave back ~12 MiB briefly. Size VMs tightly. To try: private guest RAM via `raw.qemu.conf`, if Incus's agent share still works without shared memory; then KSM, free page reporting and WSL's `autoMemoryReclaim` would help.
+
 Dropped: browser runtime (publish selected challenges to iximiuz Labs / Killercoda if zero-install is wanted). AWS emulators (Moto/LocalStack don't enforce IAM or networking; LocalStack also needs an auth token and is non-commercial-only since March 2026).
 
 ### AWS cost safety
@@ -205,11 +217,13 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
 - **Playing** (above), not built yet: a library wiki component, the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
-- **Host actions**: hosts on two PDUs (dual power supplies: off only when both are). Kubernetes nodes.
+- **Host actions**: hosts on two PDUs (dual power supplies: off only when both are).
+- **Kubernetes nodes as world hosts** (above).
+- **macOS**: Incus in a Lima VM. Incus VMs need nested virtualization (Apple silicon M3 or later, macOS 15); M1/M2 get containers only. Needs arm64 images. A container fallback for `vm` hosts would run most worlds there; scenarios that need a real kernel, disks, boot or clock (or isolated Kubernetes nodes) declare it and are skipped.
 
 ## Open questions
 
 1. Final name.
-2. Faster kind reset (it recreates the cluster, ~4 min).
-3. Bastion access to the kind cluster (today Kubernetes scenarios are worked from the host).
+2. ~~Faster kind reset (it recreates the cluster, ~4 min).~~ Planned: nodes as world hosts, in the snapshot.
+3. ~~Bastion access to the kind cluster (today Kubernetes scenarios are worked from the host).~~ Planned: the same.
 4. ~~Learner console access on Incus without full Incus control.~~ Through a component: the library's cloud console has one, over host actions.
