@@ -2,7 +2,7 @@
 # A Kubernetes node (a VM): containerd, kubelet, kubeadm and kubectl, then `kubeadm init` (K8S_ROLE=control-plane,
 # which also installs the CNI) or `kubeadm join` (K8S_ROLE=worker, K8S_CONTROL_PLANE=<host>). Hosts boot in order, so
 # put the control plane first. up.sh then waits for the nodes, runs the pack's world/k8s/up.sh and gives the
-# bastion kubectl.
+# bastion kubectl. K8S_MANAGED=yes (at the end) hides the control plane.
 set -eu
 : "${K8S_ROLE:?K8S_ROLE=control-plane or worker}"
 V=${K8S_VERSION:-1.36} CNI=${K8S_CNI:-flannel}
@@ -54,3 +54,16 @@ case $CNI in
   none) ;;  # the pack's world/k8s/up.sh installs one
   *) echo "unknown K8S_CNI: $CNI" >&2; exit 1 ;;
 esac
+
+# K8S_MANAGED=yes: the control plane isn't a node, as on a provider's managed service (give the host
+# ssh=no and leave it out of the cloud console's instances too). Its kubelet runs the static pods on its own,
+# on localhost only, and the node is deleted. The cloud console's CLOUD_K8S shows its version, flags and logs.
+if [ "${K8S_MANAGED:-no}" = yes ]; then
+  mkdir -p /etc/systemd/system/kubelet.service.d
+  printf '[Service]\nEnvironment="KUBELET_KUBECONFIG_ARGS="\n' > /etc/systemd/system/kubelet.service.d/20-managed.conf
+  echo 'KUBELET_EXTRA_ARGS=--address=127.0.0.1 --authentication-token-webhook=false --authorization-mode=AlwaysAllow' > /etc/default/kubelet
+  systemctl daemon-reload
+  systemctl restart kubelet
+  kubectl delete node "$(hostname)"
+  kubectl -n kube-system delete pod -l tier=control-plane  # their mirrors, now with no node
+fi

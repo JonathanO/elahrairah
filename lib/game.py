@@ -294,6 +294,8 @@ class Actions(Handler):
       GET  /console-log/<host>             what the console has printed
       GET  /console/<host>                 with Upgrade: console, the serial console as a raw byte stream
       POST /feeds/<host>                   "host,host": what this host powers
+      GET  /control-plane/<host>           a Kubernetes control plane (component=k8s): version, each component's flags
+      GET  /control-plane/<host>/logs/<c>  the last 500 lines of one component's log
 
     Powering a host off powers off what it feeds, and so on down; powering it on brings back what that
     turned off.
@@ -318,6 +320,12 @@ class Actions(Handler):
         path = self.target('console')
         if path and len(path) == 2 and self.headers.get('Upgrade') == 'console':
             return self.console(path[1])
+        path = self.target('control-plane')
+        if path and path[1] in control_planes():
+            if len(path) == 2 and (cp := control_plane(path[1])):
+                return self.send(cp)
+            if len(path) == 4 and path[2] == 'logs' and path[3] in CONTROL_PLANE:
+                return self.send(control_plane_log(path[1], path[3]), 'text/plain')
         self.send('not found\n', 'text/plain', 404)
 
     def console(self, h):
@@ -379,6 +387,33 @@ def instances():
                     'type': i['type'], 'cpu': i['config'].get('limits.cpu', ''),
                     'memory': i['config'].get('limits.memory', ''), 'address': addr})
     return out
+
+
+CONTROL_PLANE = ('kube-apiserver', 'kube-controller-manager', 'kube-scheduler', 'etcd')
+
+
+def control_planes():
+    hosts = pack() / 'world' / 'hosts' if pack() else None
+    return [w[0] for w in (l.split() for l in hosts.read_text().splitlines() if not l.startswith('#'))
+            if 'component=k8s' in w and 'K8S_ROLE=control-plane' in w] if hosts else []
+
+
+def control_plane(h):
+    """Version and each component's flags, from the static pod manifests (what a provider shows of its own)."""
+    out = {'version': '', 'components': {}}
+    for c in CONTROL_PLANE:
+        m = incus('exec', h, '--', 'cat', f'/etc/kubernetes/manifests/{c}.yaml')
+        if m.returncode:
+            return None
+        out['components'][c] = re.findall(r'^\s*- (--.*\S)', m.stdout, re.M)
+        if c == 'kube-apiserver':
+            out['version'] = (re.findall(r'image: \S+:(v\S+)', m.stdout) or [''])[0]
+    return out
+
+
+def control_plane_log(h, c):
+    log = incus('exec', h, '--', 'sh', '-c', f'f=$(ls -t /var/log/pods/kube-system_{c}-*/{c}/*.log | head -1) && tail -n 500 "$f"').stdout
+    return re.sub(r'^(\S+) std\w+ [FP] ', r'\1 ', log, flags=re.M)  # CRI log lines: time, stream, tag, message
 
 
 def running(h):
