@@ -19,7 +19,14 @@ done
 for h in "${hosts[@]}"; do
   args=(-q)
   n=$(opt "$h" network); [[ -n $n ]] && args+=(-n "warren-$n")
-  [[ ${type[$h]} == vm ]] && args+=(--vm)
+  # VMs: private guest RAM (Incus shares it by default, so it's all resident from boot) and free page
+  # reporting, so memory the guest frees goes back to the host.
+  [[ ${type[$h]} == vm ]] && args+=(--vm -c 'raw.qemu.conf=[object "mem0"]
+qom-type = "memory-backend-ram"
+share = "off"
+
+[device "qemu_balloon"]
+free-page-reporting = "on"')
   for kv in ${opts[$h]}; do
     case $kv in
       cpu=*) args+=(-c "limits.cpu=${kv#*=}") ;;

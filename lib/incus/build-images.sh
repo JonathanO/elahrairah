@@ -33,3 +33,8 @@ for t in container vm; do
   incus publish "$b" --alias "$prefix-$t" --compression none -q
   incus delete "$b"
 done
+
+# Old builds pile up (~1.5 GB a pair, every input change makes one): keep this one and the two newest others.
+incus image list -f csv -c luF |
+  awk -F, -v keep="$prefix" '$1 ~ /^warren-[0-9a-f]+-(container|vm)$/ { p = substr($1, 1, 15); if (p != keep) print $2 "," p "," $3 }' |
+  sort -r | awk -F, '!($2 in r) { r[$2] = ++n } r[$2] > 2 { print $3 }' | xargs -r -n1 incus image delete
