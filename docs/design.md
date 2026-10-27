@@ -10,7 +10,7 @@ The value is in the **scenarios**, not the platform. Plenty of tools can run "a 
 
 ## Repos
 
-- **elahrairah** (this): the runner, building and resetting worlds, the challenge contract, `warren test`, a few built-in components (the bastion).
+- **elahrairah** (this): the runner, building and resetting worlds, the challenge contract, `warren test`, a few built-in components (the bastion, Kubernetes nodes).
 - **elahrairah-library**: reusable, configurable components a world can include: the log box (Efrafa Labs Agentic Blockchain), a remote power strip (Kehaar PDU), and later a CDN, load balancer, forge. Advanced ones emulate a subset of a real vendor system, and expose behaviour for scenario authors to configure (and to switch on from `break`). A web UI for them would be nice, not essential.
 - **elahrairah-examples**: very simple scenarios that show how to use it. Not the exciting war stories.
 - **Scenario packs**: anyone's repos, with their own worlds and scenarios.
@@ -23,7 +23,7 @@ A pack has one world: a small company that its scenarios are incidents in, one a
 - Standalone worlds give the answer away by their shape (a world built around one service says the problem is that service). In a shared world, every scenario sees the same hosts and services.
 - The chat describes symptoms only. Every host carries normal background noise, so the faulty part doesn't stand out.
 - The world resets to its base snapshot between incidents.
-- **Tiers**: *small* (Incus hosts) and *standard* (plus a kind cluster). Each scenario declares the smallest tier that still hides its shape.
+- **Tiers**: *small* (Incus hosts) and *standard* (plus the hosts marked `tier=standard`: Kubernetes nodes). Each scenario declares the smallest tier that still hides its shape.
 - Later: campaign mode, several incidents at once.
 
 Pack layout:
@@ -38,14 +38,15 @@ Pack layout:
     wiki/              # optional: the in-world wiki, on the bastion in /srv/wiki
     agents.md          # optional: replaces the learner's AI agent instructions (default: components/bastion/AGENTS.md)
     agents.append.md   # optional: or added to the end of the default
-    kind/              # optional (standard tier): kind.yaml, and up.sh to set the cluster up
+    k8s/up.sh          # optional (standard tier): sets the cluster up (add-ons, apps), with KUBECONFIG set
+    kind/              # old (standard tier): kind.yaml and up.sh, until packs move to Kubernetes nodes as hosts
   components/          # optional: the pack's own components
   welcome.md           # the new starter's welcome: the company, the job, who's who (an email)
   site/                # optional: the pack's "internet": vendor sites, forum posts, status pages (markdown)
   <challenge>/...
 ```
 
-`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`; a component sold under several names puts one per name in `vendor/`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
+`hosts` options: `cpu`, `memory`, `disk.<name>=<size>` (extra block disk on a VM), `network=<net>` (eth0 on a private network) and `nic.<dev>=<net>` (an extra NIC on one), `config.<key>=<value>` (any Incus instance setting), `component=<name>` (from the pack's `components/`, the framework's or the library's, first match), `ssh=no`, `expose=<port>:<title>` (see Inside the world), `tier=standard` (only in standard worlds); anything else is passed to the component's `install.sh` as an environment variable. A component is a directory with `install.sh`, an optional `packages` list, an optional `manual.md` (the vendor's manual, on the world's internet at `vendor/<name>.md`; a component sold under several names puts one per name in `vendor/`) and an optional `actions` (host actions it needs, below). Images are built once per distinct set of inputs (base, component packages, `image/`), named by their hash. Private networks are layer-2 bridges (`warren-<net>`) with no address on the host, so the only way across is through the world's own hosts (a router, a firewall).
 
 `warren up` builds the images, creates every host, runs each host's component and `provision.sh`, pins each host's IPv4 address, gives the bastion's learner key to every host, and snapshots the lot (VM data disks too). `warren reset` restores the snapshot and boots in `hosts` order; the kind cluster is recreated.
 
@@ -56,13 +57,20 @@ Pick the cheapest runtime in which the failure is still real. Only fake what the
 | Runtime | Use for | Notes |
 |---|---|---|
 | `incus` | Hosts | VMs where the kernel, disks or console must be real, containers for the rest, in one Incus project (`warren`). Container disk quotas are not faithful, so use VMs when a disk's size matters. Native Linux: one package. WSL: `nestedVirtualization=true`, systemd, Zabbly packages. Size the storage pool for your worlds: a full pool pauses VMs (QEMU stops on write errors) and Incus shows them as ERROR. Mount VM data disks with `discard` so deleted files give space back. |
-| `kind` | Kubernetes | Real k8s, locally, free. kind over k3d: closer to upstream and more widely tested. |
+| `incus` + kubeadm | Kubernetes | Real k8s on world VMs (below), locally, free. Replaces kind. |
 | `compose` | Not yet | For a zero-setup first example, if Incus on WSL proves too much of a barrier. Second class for real scenarios. |
 | `aws` | Things only AWS does for real: IAM, SGs/VPC, IMDS, EBS, EC2 serial console | Learner's own account. Ephemeral per session. Self-managed k8s (k3s on EC2), **not EKS**. Not built. |
 
-### Kubernetes nodes as world hosts (planned, replaces kind)
+### Kubernetes nodes as world hosts (replaces kind)
 
-kind nodes are privileged Docker containers on the learner's machine: outside the world (the bastion can't reach the API), a way out to the host, no PDU outlet or real console, and a reset recreates the cluster (~4 min). Instead, each node is a world host (an Incus VM), with Kubernetes installed by kubeadm (what kind runs inside its nodes anyway).
+kind nodes are privileged Docker containers on the learner's machine: outside the world (the bastion can't reach the API), a way out to the host, no PDU outlet or real console, and a reset recreates the cluster (~4 min). Instead, each node is a world host (an Incus VM), with Kubernetes installed by kubeadm (what kind runs inside its nodes anyway): the framework's `k8s` component.
+
+```
+kube1    vm   tier=standard cpu=2 memory=1536MiB component=k8s K8S_ROLE=control-plane
+node1    vm   tier=standard cpu=2 memory=1GiB component=k8s K8S_ROLE=worker K8S_CONTROL_PLANE=kube1
+```
+
+Options: `K8S_CNI` (`flannel`, the default; `calico`; `cilium`, without L7; `cilium-l7`; `none`, for the pack's `k8s/up.sh` to install its own), `K8S_VERSION` (`1.36`). Control plane first in `hosts`: workers join it as they're provisioned. Then `warren up` waits for the cluster, runs the pack's `world/k8s/up.sh` with `KUBECONFIG` set, gives the bastion `kubectl` and the admin kubeconfig, and snapshots. Every world script (break, check, solve) gets `KUBECONFIG` too. After a reset or snapshot, start waits until every node and running pod is Ready.
 
 - PDU, cloud console, serial console and ssh from the bastion work on nodes as on any host. The bastion gets a kubeconfig; the API is on the world's network.
 - The cluster is in the `base` snapshot. Spike (Debian trixie VMs, containerd 1.7 from Debian, Kubernetes 1.36 via kubeadm, Cilium 1.20): restore and boot, API up in ~22 s, every kube-system pod Ready and a new pod resolving a Service in 48 s. First build ~3 min.
@@ -218,12 +226,12 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
 - **Playing** (above), not built yet: a library wiki component, the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
 - **Host actions**: hosts on two PDUs (dual power supplies: off only when both are).
-- **Kubernetes nodes as world hosts** (above).
+- **Kubernetes**: move packs off kind, then drop it. The managed control plane in the cloud console.
 - **macOS**: Incus in a Lima VM. Incus VMs need nested virtualization (Apple silicon M3 or later, macOS 15); M1/M2 get containers only. Needs arm64 images. A container fallback for `vm` hosts would run most worlds there; scenarios that need a real kernel, disks, boot or clock (or isolated Kubernetes nodes) declare it and are skipped.
 
 ## Open questions
 
 1. Final name.
-2. ~~Faster kind reset (it recreates the cluster, ~4 min).~~ Planned: nodes as world hosts, in the snapshot.
-3. ~~Bastion access to the kind cluster (today Kubernetes scenarios are worked from the host).~~ Planned: the same.
+2. ~~Faster kind reset (it recreates the cluster, ~4 min).~~ Nodes as world hosts, in the snapshot.
+3. ~~Bastion access to the kind cluster (today Kubernetes scenarios are worked from the host).~~ The same.
 4. ~~Learner console access on Incus without full Incus control.~~ Through a component: the library's cloud console has one, over host actions.

@@ -13,7 +13,7 @@ usage() {
   cat <<'EOF'
 usage: warren <command> [args]
 
-  up [pack] [small|standard]   create a pack's world (standard adds its Kubernetes cluster)
+  up [pack] [small|standard]   create a pack's world (standard adds its tier=standard hosts: Kubernetes)
   down                         delete the world
   reset                        put the world back to its base state
   list                         list challenges
@@ -62,21 +62,26 @@ current() { [[ -s $state/current ]] || die "no challenge started (warren start <
 field() { sed -n "s/^$2 *= *\"\(.*\)\"/\1/p" "$1/challenge.toml"; }
 show() { grep -v '^<!-- ELAHRAIRAH CANARY' "$1"; }
 has_kind() { kind get clusters 2>/dev/null | grep -qx warren-k8s; }
-world() { WARREN_WORLD=$(active)/world "$@"; }
+tier() { cat "$state/tier" 2>/dev/null || echo small; }
+# World scripts get the pack's world, its tier and, with a Kubernetes cluster, its admin kubeconfig.
+world() {
+  local k=(); [[ -s $state/kubeconfig ]] && k=(KUBECONFIG="$state/kubeconfig")
+  env WARREN_WORLD="$(active)/world" WARREN_TIER="$(tier)" "${k[@]}" "$@"
+}
 
-reset_world() {  # [tier]
+reset_world() {
   rm -rf "$state/fed-off"  # what host actions turned off (lib/game.py): the reset turns it all on
   world "$root/lib/incus/reset.sh"
-  if [[ ${1:-} == standard ]] || { [[ -z ${1:-} ]] && has_kind; }; then
-    world "$root/lib/kind/up.sh"  # ponytail: recreates the cluster (~4 min); add a faster reset if it hurts
-  fi
+  # A kind cluster isn't in the snapshot: recreate it (~4 min). Clusters on world hosts are.
+  has_kind && world "$root/lib/kind/up.sh"
+  return 0
 }
 
 begin() {  # challenge dir
   local tier; tier=$(field "$1" tier)
-  [[ $tier == standard ]] && ! has_kind && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
+  [[ $tier == standard && $(tier) != standard ]] && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
   end_incident
-  reset_world "$tier"
+  reset_world
   (cd "$1" && world ./break)
   echo "$1" > "$state/current"
 }
@@ -97,18 +102,17 @@ case $cmd in
       die "another pack's world is up ($(basename "$(cat "$state/pack")")): warren down first"
     fi
     echo "$pack" > "$state/pack"
+    echo "$tier" > "$state/tier"
     end_incident
     world "$root/lib/incus/up.sh"
-    if [[ $tier == standard ]]; then
-      [[ -d $pack/world/kind ]] || die "pack $(basename "$pack") has no Kubernetes world"
-      world "$root/lib/kind/up.sh"
-    fi
+    # ponytail: kind until every pack has moved to Kubernetes nodes as world hosts (component k8s)
+    [[ $tier == standard && -d $pack/world/kind ]] && world "$root/lib/kind/up.sh"
     echo "world is up: warren list" ;;
   down)
     has_kind && "$root/lib/kind/down.sh"
     "$root/lib/incus/down.sh"
     end_incident
-    rm -rf "$state/pack" "$state/bastion" "$state/feeds" "$state/fed-off" ;;
+    rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" ;;
   reset) active >/dev/null; reset_world ;;
   list)
     for p in $(each_pack); do

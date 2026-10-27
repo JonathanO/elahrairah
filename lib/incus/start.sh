@@ -10,3 +10,4 @@ for h in $order; do
   fi
   "$lib/../../tools/wait-booted" "$h" || true
 done
+if [[ -n $k8s_cp ]]; then k8s_wait || { echo "the Kubernetes cluster didn't come back" >&2; exit 1; }; fi

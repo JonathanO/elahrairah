@@ -55,7 +55,7 @@ for h in "${hosts[@]}"; do
     incus file push -r -p "$(component_dir "$c")" "$h/tmp/component/" -q
     env=()
     for kv in ${opts[$h]}; do
-      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*) ;; *) env+=("$kv") ;; esac
+      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*|tier=*) ;; *) env+=("$kv") ;; esac
     done
     incus exec "$h" -- env "${env[@]}" sh /tmp/component/install.sh "$h"
     # Host actions (the component's `actions`): http://host-actions:7002/ on this host (a port of its own,
@@ -127,6 +127,20 @@ for h in "${hosts[@]}"; do
   [[ -f $d/manual.md ]] && cp "$d/manual.md" "$WARREN_STATE/vendor/$c.md"
   [[ -d $d/vendor ]] && cp "$d"/vendor/*.md "$WARREN_STATE/vendor/"
 done
+
+# Kubernetes: the admin kubeconfig for warren's scripts, the pack's world/k8s/up.sh (add-ons, apps; with
+# KUBECONFIG set), and kubectl with the same kubeconfig for the learner on the bastion.
+rm -f "$WARREN_STATE/kubeconfig"
+if [[ -n $k8s_cp ]]; then
+  k8s_wait
+  incus file pull "$k8s_cp/etc/kubernetes/admin.conf" "$WARREN_STATE/kubeconfig" -q
+  [[ -x $WARREN_WORLD/k8s/up.sh ]] && (cd "$WARREN_WORLD/k8s" && KUBECONFIG=$WARREN_STATE/kubeconfig ./up.sh)
+  if [[ -n ${bastion:-} ]]; then
+    incus file pull "$k8s_cp/usr/bin/kubectl" "$WARREN_STATE/kubectl" -q
+    incus file push "$WARREN_STATE/kubectl" "$bastion/usr/local/bin/kubectl" --mode 0755 -q
+    incus exec "$bastion" -- su learner -c 'mkdir -p ~/.kube && cat > ~/.kube/config' < "$WARREN_STATE/kubeconfig"
+  fi
+fi
 
 # Snapshot; that also reboots everything into its provisioned state, in boot order.
 "$lib/snapshot.sh"
