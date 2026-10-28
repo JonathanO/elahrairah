@@ -62,7 +62,7 @@ for h in "${hosts[@]}"; do
     incus file push -r -p "$(component_dir "$c")" "$h/tmp/component/" -q
     env=()
     for kv in ${opts[$h]}; do
-      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*|tier=*) ;; *) env+=("$kv") ;; esac
+      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*|tier=*|boot=*) ;; *) env+=("$kv") ;; esac
     done
     incus exec "$h" -- env "${env[@]}" sh /tmp/component/install.sh "$h"
     # Host actions (the component's `actions`): http://host-actions:7002/ on this host (a port of its own,

@@ -13,7 +13,7 @@ usage() {
   cat <<'EOF'
 usage: warren <command> [args]
 
-  up [pack] [small|standard]   create a pack's world (standard adds its tier=standard hosts: Kubernetes)
+  up [pack] [small|standard]   (re)create a pack's world (standard adds its tier=standard hosts: Kubernetes)
   down                         delete the world
   reset                        put the world back to its base state
   list                         list challenges
@@ -97,6 +97,7 @@ case $cmd in
     if [[ -s $state/pack && $(cat "$state/pack") != "$pack" ]] && incus project info warren >/dev/null 2>&1; then
       die "another pack's world is up ($(basename "$(cat "$state/pack")")): warren down first"
     fi
+    "$root/lib/incus/down.sh"  # this pack's world, whole or half-built: up builds it afresh
     echo "$pack" > "$state/pack"
     echo "$tier" > "$state/tier"
     end_incident

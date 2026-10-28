@@ -9,7 +9,8 @@
 # network instead of the shared one), nic.<dev>=<net> (an extra NIC on a private network),
 # config.<key>=<value> (any Incus instance setting), component=<name>, ssh=no, expose=<port>:<title> (a web
 # interface on the game's web page; containers only, _ for a space in the title), tier=standard (only in a
-# standard world: WARREN_TIER=standard).
+# standard world: WARREN_TIER=standard), boot=with-previous (starts together with the host above it, for
+# hosts that don't need the ones before them up first).
 # Private networks are layer-2 bridges named warren-<net>, with no DHCP or routing: the world provides those.
 # Anything else is passed to the component's install.sh as an environment variable.
 export INCUS_PROJECT=warren
@@ -40,6 +41,13 @@ k8s_wait() {
   local k=(incus exec "$k8s_cp" -- kubectl --kubeconfig /etc/kubernetes/admin.conf) end=$((SECONDS + 600))
   until "${k[@]}" get --raw /readyz >/dev/null 2>&1; do ((SECONDS < end)) || return 1; sleep 2; done
   [[ ${1:-} == api ]] && return
-  "${k[@]}" wait --for=condition=Ready node --all --timeout=600s >/dev/null &&
-    "${k[@]}" wait --for=condition=Ready pod -A --all --field-selector=status.phase!=Succeeded --timeout=600s >/dev/null
+  # Polled, not `kubectl wait`: its watches stall when the API server restarts, and it fails when a pod it's
+  # waiting for is replaced.
+  local ready='{range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' out
+  until out=$("${k[@]}" get nodes -o jsonpath="$ready" 2>/dev/null) && ! grep -qv ' True$' <<<"$out" &&
+        out=$("${k[@]}" get pods -A --field-selector=status.phase!=Succeeded,status.phase!=Failed -o jsonpath="$ready" 2>/dev/null) &&
+        ! grep -qv ' True$' <<<"$out"; do
+    ((SECONDS < end)) || { echo "not ready:" $(grep -v ' True$' <<<"$out") >&2; return 1; }
+    sleep 2
+  done
 }
