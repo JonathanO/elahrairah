@@ -78,7 +78,8 @@ begin() {  # challenge dir
   [[ $tier == standard && $(tier) != standard ]] && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
   end_incident
   reset_world
-  (cd "$1" && world ./break)
+  # Quietly: what the break says would give the incident away.
+  (cd "$1" && world ./break) > "$state/break.log" 2>&1 || die "the incident didn't start (see $state/break.log)"
   echo "$1" > "$state/current"
 }
 
@@ -121,7 +122,7 @@ case $cmd in
     begin "$c"
     setsid "$0" _watch "$c" </dev/null >"$state/trigger.log" 2>&1 &
     echo $! > "$state/watcher"
-    echo "All quiet so far. Look around (warren shell); the chat will tell you when something breaks."
+    echo "The incident has started. The chat will tell you when people notice something; until then, look around (warren shell)."
     echo "When you think it's fixed: warren check"
     [[ -t 1 ]] || exit 0
     echo "Watching the chat (Ctrl-C stops watching, not the incident)..."
@@ -145,7 +146,7 @@ case $cmd in
     [[ -s $state/bastion ]] || die "this world has no bastion"
     [[ $(incus list "^$(cat "$state/bastion")\$" -c s -f csv 2>/dev/null) == RUNNING ]] ||
       die "the bastion is off. Turn it back on from whatever powers it (the game page's Web tab), or warren reset"
-    exec incus exec "$(cat "$state/bastion")" -- su - learner ;;
+    exec incus exec "$(cat "$state/bastion")" -- login -f learner ;;  # a real login: the motd, last login
   hint)
     c=$(current) n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
     [[ -f $c/hints/$n.md ]] || die "no more hints"

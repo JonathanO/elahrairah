@@ -80,13 +80,13 @@ function incidents() {
   let h = '<h1>Incidents</h1>';
   if (cur) {
     h += `<p>Current: <b>${esc(cur)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
-      inc ? 'Something is wrong: see the chat.' : 'All quiet so far. Explore with <code>warren shell</code>; the chat will tell you when something breaks.') +
+      inc ? 'Something is wrong: see the chat.' : 'The incident has started. The chat will tell you when people notice something; until then, look around with <code>warren shell</code>.') +
       (st.checks ? ` Checks so far: ${st.checks}.` : '') + '</p>';
     h += '<p><button onclick="post(\'api/do/check\')">Check my fix</button> <button onclick="post(\'api/do/hint\')">Hint</button></p>';
   }
   h += '<table><tr><th>Incident</th><th>Level</th><th></th></tr>' + st.challenges.map(c =>
     `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td><button onclick="post('api/start/${esc(c.id)}')">Start</button></td></tr>`).join('') + '</table>';
-  h += '<p class="muted">Starting one resets the world: anything you changed is lost.</p>';
+  h += '<p class="muted">Starting one resets the world: anything you changed on its hosts is lost. Your bastion is kept as it is.</p>';
   $('page').innerHTML = h;
 }
 

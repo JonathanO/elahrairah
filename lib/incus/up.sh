@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Create the world described by $WARREN_WORLD (see hosts.sh) in Incus project "warren",
 # then take its "base" snapshot for reset.sh.
-set -eu
+set -eEu
 exec </dev/null  # incus reads stdin and can hang without a terminal
 lib=$(cd "$(dirname "$0")" && pwd)
 . "$lib/hosts.sh"
+# The details go to up.log; the terminal gets a line per step, and the log's end if one fails.
+log=$WARREN_STATE/up.log
+exec 3>&1 >"$log" 2>&1
+say() { echo "$*" >&3; }
+trap 'say "failed: the end of $log:"; tail -n 15 "$log" >&3' ERR
+say "images (the first build takes a few minutes)"
 "$lib/build-images.sh"
 image=$(cat "$WARREN_STATE/image")
 incus project create warren -c features.images=false -c features.profiles=false -q 2>/dev/null || true
@@ -45,10 +51,14 @@ free-page-reporting = "on"')
     esac
   done
 done
+say "creating ${#hosts[@]} hosts"
 for h in "${hosts[@]}"; do incus start "$h"; done
 
 for h in "${hosts[@]}"; do
   "$lib/../../tools/wait-booted" "$h"  # /tmp mounts late in boot
+  say "  $h"
+  # Its own SSH host key: the image's is shared by every host built from it.
+  incus exec "$h" -- sh -c 'if [ -d /etc/ssh ]; then rm -f /etc/ssh/ssh_host_*; ssh-keygen -A; fi'
   # Pin the address it got, so worlds can write addresses into config (zones, hosts files).
   # Hosts on a private network get theirs from whatever the world provides there.
   if [[ -z $(opt "$h" network) ]]; then
@@ -88,6 +98,10 @@ if [[ -n ${bastion:-} ]]; then
   for h in "${hosts[@]}"; do
     incus exec "$h" -- su learner -c "mkdir -p ~/.ssh && echo '$key' >> ~/.ssh/authorized_keys"
   done
+  # And every host's key in its known_hosts, as on a managed workstation: no prompts.
+  for h in "${hosts[@]}"; do
+    [[ $(opt "$h" ssh) == no ]] || incus exec "$h" -- cat /etc/ssh/ssh_host_ed25519_key.pub | awk -v h="$h" '{print h "," h ".incus", $1, $2}'
+  done | incus exec "$bastion" -- su learner -c 'cat >> ~/.ssh/known_hosts'
   [[ -d $WARREN_WORLD/wiki ]] && incus file push -r -p "$WARREN_WORLD/wiki" "$bastion/srv/wiki/" -q
   # The way out: http://internet/ on the bastion is the world's side of `warren serve` (chat, the
   # internet, MCP for agents).
@@ -139,6 +153,7 @@ done
 # KUBECONFIG set), and kubectl with the same kubeconfig for the learner on the bastion.
 rm -f "$WARREN_STATE/kubeconfig"
 if [[ -n $k8s_cp ]]; then
+  say "Kubernetes"
   # Just the API first: with K8S_CNI=none, nodes are Ready only once the pack's up.sh installs a CNI.
   k8s_wait api
   incus file pull "$k8s_cp/etc/kubernetes/admin.conf" "$WARREN_STATE/kubeconfig" -q
@@ -152,5 +167,6 @@ if [[ -n $k8s_cp ]]; then
 fi
 
 # Snapshot; that also reboots everything into its provisioned state, in boot order.
+say "snapshot, and booting the world"
 "$lib/snapshot.sh"
-incus list -f compact -c nstD4
+incus list -f compact -c nstD4 >&3
