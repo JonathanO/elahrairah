@@ -48,7 +48,9 @@ def messages(text, shown, events, now):
     if shown is None:
         return []
     timed, replies = script(text)
-    out = [(shown + d, who, what) for d, who, what in timed]
+    # Once a check passes, the incident's over: nobody's still ringing about it.
+    passed = min((t for t, kind in events if kind == 'pass' and t >= shown), default=None)
+    out = [(shown + d, who, what) for d, who, what in timed if passed is None or shown + d < passed]
     used = {'fail': 0, 'pass': 0}
     for t, kind in events:
         r = replies[kind]
