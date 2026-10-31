@@ -128,7 +128,7 @@ Real AWS on a stranger's account means leftovers are the main risk.
 
 The learner's front door: a small web server on the host (Python standard library). It holds what would come from outside the company in real life: the training itself, and the internet.
 
-1. **Intro**: what this is, the rules (fair play, using AI), and setup (`warren doctor` checks the host's tools).
+1. **Intro**: `docs/playing.md`, the same for every pack: how to play, the rules (fair play, using AI), and setup (`warren doctor` checks the host's tools). No role play: who the learner is and where they work is the pack's, in its welcome.
 2. **Welcome**: the pack's `welcome.md`, the new starter's first email: the company, the job, who's who. Also in the learner's mailbox on the bastion.
 3. **Explore**: `warren shell`, the wiki, the hosts. Nothing is broken yet.
 4. **Incidents**: the scenario list. Start one when ready; the chat says when something breaks. Check and hints are here too.

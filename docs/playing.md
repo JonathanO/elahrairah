@@ -1,20 +1,22 @@
-# Welcome to the warren
+# How to play
 
-You've just joined a small company as its platform engineer. Its systems are real: virtual machines and containers on your own computer, with a real network, real DNS, real logs and real faults. Things will break, and fixing them is your job.
+This is break-fix training. The world is real: virtual machines and containers on your own computer, with a real network, real DNS, real logs and real faults. The scenario pack decides who you are and where you work; its welcome tells you.
 
 ## How it goes
 
-1. **Read your welcome email** (Welcome, above, or `mail` on the bastion). It tells you about the company, the job and who's who.
-2. **Look around.** `warren shell` puts you on the bastion, the jump host everyone uses. From there you can `ssh` to every host. The company wiki is in `/srv/wiki`. Nothing is broken yet.
-3. **Start an incident** when you're ready (Incidents, above, or `warren start <incident>`). The world is reset, and at some point the chat lights up: colleagues tell you what they're seeing.
-4. **Fix it.** Work from the bastion, as you would at work. Your colleagues only know the symptoms.
-5. **Check your fix** (Check my fix, or `warren check`). The check tests the live system, the way users do, for long enough to know. Hints are there if you're stuck, one at a time.
+1. **Read the welcome** (Welcome, above, or `mail` on the bastion), if the pack has one.
+2. **Look around.** `warren shell` puts you on the bastion, the host you work from. From there you can `ssh` to every host. If the pack has a wiki, it's in `/srv/wiki`. Nothing is broken yet.
+3. **Start an incident** when you're ready (Incidents, above, or `warren start <incident>`). The world is reset, apart from your bastion, and at some point the chat lights up with what people are seeing.
+4. **Fix it.** Work from the bastion. The chat reports symptoms, not causes.
+5. **Check your fix** (Check my fix, or `warren check`). The check tests the live system, the way its users do, for long enough to know. Hints are there if you're stuck, one at a time.
+
+Internet, above, has the pages the world could find online, such as vendor manuals; the bastion reaches the same pages as `http://internet/`. Web, if the pack has any, opens the world's web interfaces in your browser.
 
 ## The rules
 
-- **Fix the cause, not the symptom.** A workaround that makes the complaints stop won't pass the check. Neither will breaking the things your colleagues told you must keep working.
+- **Fix the cause, not the symptom.** A workaround that makes the complaints stop won't pass the check. Neither will breaking things you were told must keep working.
 - **Stay inside the world.** Don't use `incus`, `docker` or `kubectl` on your own machine to look at or change the hosts, and don't read the scenario pack's files: they hold the answers. Everything you need is reachable from the bastion.
-- **The wiki is your colleagues' notes**, written over the years, in a hurry.
+- **Trust nothing blindly.** The wiki, the chat and the docs are written by people, and people are wrong sometimes.
 
 ## Using AI
 
