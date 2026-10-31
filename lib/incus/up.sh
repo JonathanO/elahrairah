@@ -140,13 +140,17 @@ for h in "${hosts[@]}"; do
   done
 done
 
-# Vendor manuals (a component's manual.md, and vendor/*.md under their own names), for the internet.
+# Vendor manuals, for the internet: a component's manual.md, or for one sold under several names, the
+# vendor/<name>.md its <COMPONENT>_VENDOR option picks (default: the name in vendor/default).
 rm -rf "$WARREN_STATE/vendor" && mkdir -p "$WARREN_STATE/vendor"
 for h in "${hosts[@]}"; do
   c=$(opt "$h" component); [[ -n $c ]] || continue
   d=$(component_dir "$c")
   [[ -f $d/manual.md ]] && cp "$d/manual.md" "$WARREN_STATE/vendor/$c.md"
-  [[ -d $d/vendor ]] && cp "$d"/vendor/*.md "$WARREN_STATE/vendor/"
+  if [[ -d $d/vendor ]]; then
+    vendor=$(opt "$h" "${c^^}_VENDOR")
+    cp "$d/vendor/${vendor:-$(cat "$d/vendor/default")}.md" "$WARREN_STATE/vendor/"
+  fi
 done
 
 # Kubernetes: the admin kubeconfig for warren's scripts, the pack's world/k8s/up.sh (add-ons, apps; with
