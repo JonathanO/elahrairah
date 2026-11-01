@@ -59,8 +59,10 @@ async function post(path) {
   refresh();
 }
 
+const here = () => location.hash.slice(2) || 'intro';
+
 async function page() {
-  const route = location.hash.slice(2) || 'intro';
+  const route = here();
   const section = route.startsWith('site/') ? 'internet' : route;
   for (const a of $('nav').children) a.className = section === a.dataset.r ? 'on' : '';
   if (route === 'incidents') return incidents();
@@ -90,13 +92,17 @@ function incidents() {
   const cur = st.current, inc = st.incident;
   let h = '<h1>Incidents</h1>';
   if (cur) {
-    h += `<p>Current: <b>${esc(cur)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
-      inc ? 'Something is wrong: see the chat.' : 'The incident has started. The chat will tell you when people notice something; until then, look around with <code>warren shell</code>.') +
-      (st.checks ? ` Checks so far: ${st.checks}.` : '') + '</p>';
-    h += '<p><button onclick="post(\'api/do/check\')">Check my fix</button> <button onclick="post(\'api/do/hint\')">Hint</button></p>';
+    if (st.resolved) {
+      h += `<p>Current: <b>${esc(cur)}</b>. Resolved, after ${st.checks} check${st.checks === 1 ? '' : 's'}. <a href="#/postmortem">What happened</a></p>`;
+    } else {
+      h += `<p>Current: <b>${esc(cur)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
+        inc ? 'Something is wrong: see the chat.' : 'The incident has started. The chat will tell you when people notice something; until then, look around with <code>warren shell</code>.') +
+        (st.checks ? ` Checks so far: ${st.checks}.` : '') + '</p>';
+      h += '<p><button onclick="post(\'api/do/check\')">Check my fix</button> <button onclick="post(\'api/do/hint\')">Hint</button></p>';
+    }
   }
   h += '<table><tr><th>Incident</th><th>Level</th><th></th></tr>' + st.challenges.map(c =>
-    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td><button onclick="post('api/start/${esc(c.id)}')">Start</button></td></tr>`).join('') + '</table>';
+    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td><button onclick="post('api/start/${esc(c.id)}')">${c.id === cur ? 'Restart' : 'Start'}</button></td></tr>`).join('') + '</table>';
   h += '<p class="muted">Starting one resets the world: anything you changed on its hosts is lost. Your bastion is kept as it is.</p>';
   $('page').innerHTML = h;
 }
@@ -108,7 +114,9 @@ async function refresh() {
   const html = nav.map(([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`).join('');
   if (navHtml !== html) { navHtml = $('nav').innerHTML = html; page(); }
   const j = st.job;
-  $('job').textContent = j.cmd ? `$ warren ${j.cmd}\n${j.output}${j.running ? '…' : ''}` : '';
+  // A command's output shows on its own page: doctor's on the intro, the incident's on Incidents.
+  const shown = j.cmd && here() === (j.cmd === 'doctor' ? 'intro' : 'incidents');
+  $('job').textContent = shown ? `$ warren ${j.cmd}\n${j.output}${j.running ? '…' : ''}` : '';
   for (const b of document.querySelectorAll('main button')) b.disabled = j.running;
   const msgs = await (await fetch('api/chat')).json();
   const chat = msgs.map(m => `<p><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time><b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
@@ -116,7 +124,7 @@ async function refresh() {
   if (chatHtml !== chat) { chatHtml = $('chat').innerHTML = chat; world($('chat')); $('chat').scrollTop = 1e9; }
 }
 
-window.onhashchange = page;
+window.onhashchange = () => { page(); refresh(); };
 refresh();
 setInterval(() => refresh().then(() => location.hash.startsWith('#/incidents') && incidents()), 2000);
 </script>

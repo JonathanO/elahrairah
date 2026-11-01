@@ -15,7 +15,7 @@ usage: warren <command> [args]
 
   up [pack] [small|standard]   (re)create a pack's world (standard adds its tier=standard hosts: Kubernetes)
   down                         delete the world
-  reset                        put the world back to its base state
+  reset                        put the world back to its base state (and end any incident)
   list                         list challenges
   serve [port]                 the game's web page (default port 7000): intro, incidents, chat
   doctor                       check this machine has what warren needs
@@ -23,9 +23,12 @@ usage: warren <command> [args]
   chat [-f]                    show the chat (-f: keep following)
   shell                        log in to the bastion
   hint                         show the next hint
-  check [--full]               grade the current challenge (stops at the first failure; --full: the whole report)
+  check [--full]               grade the current challenge (stops at the first failure; --full: the whole report);
+                               a pass resolves the incident
+  postmortem                   what happened, once it's resolved
   solve                        apply the reference solution (spoiler)
-  test <challenge> [--wrong]   CI: reset, break, incident shows, check fails, solve, check passes;
+  test <challenge> [--wrong]   CI: reset, break, incident shows, check fails, solve, check passes (and
+                               recovered notices);
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
 
 Packs come from $ELAHRAIRAH_PACKS (colon-separated; default ../elahrairah-examples),
@@ -50,8 +53,9 @@ find_pack() {  # name or path; empty: the only pack
 # The incident watcher (_watch) runs in its own session, so Ctrl-C on `warren start` leaves it be.
 end_incident() {
   [[ -s $state/watcher ]] && kill -- -"$(cat "$state/watcher")" 2>/dev/null || true
-  rm -f "$state/current" "$state/hints" "$state/incident" "$state/events" "$state/watcher"
+  rm -f "$state/current" "$state/hints" "$state/incident" "$state/events" "$state/recovered" "$state/watcher"
 }
+resolved() { grep -qs ' pass$' "$state/events"; }
 active() { [[ -s $state/pack ]] || die "no world (warren up)"; cat "$state/pack"; }
 find_challenge() {
   local p; p=$(active)
@@ -88,6 +92,8 @@ check() { (cd "$1" && world ./check); }
 check_fails() { ! (cd "$1" && WARREN_FAIL_FAST=1 world ./check); }
 # Optional: blocks until the incident shows (what the chat is about); non-zero if it never does.
 trigger() { [[ ! -x $1/trigger ]] || (cd "$1" && world ./trigger); }
+# Optional: blocks until users would see it working again (the chat's `back` lines); non-zero without one.
+recovered() { [[ -x $1/recovered ]] && (cd "$1" && world ./recovered); }
 
 cmd=${1:-help}; shift || true
 case $cmd in
@@ -108,7 +114,7 @@ case $cmd in
     "$root/lib/incus/down.sh"
     end_incident
     rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" ;;
-  reset) active >/dev/null; reset_world ;;
+  reset) active >/dev/null; end_incident; reset_world ;;
   list)
     for p in $(each_pack); do
       for c in "$p"/*/challenge.toml; do
@@ -127,8 +133,10 @@ case $cmd in
     [[ -t 1 ]] || exit 0
     echo "Watching the chat (Ctrl-C stops watching, not the incident)..."
     exec python3 "$root/lib/game.py" chat -f ;;
-  _watch)  # the incident shows when trigger returns: the chat starts then
-    if trigger "$1"; then date +%s; else echo failed; fi > "$state/incident" ;;
+  _watch)  # the incident shows when trigger returns: the chat starts then; and people notice when it's back
+    if trigger "$1"; then date +%s > "$state/incident"; else echo failed > "$state/incident"; exit; fi
+    recovered "$1" && date +%s > "$state/recovered" ;;
+  _recovered) recovered "$1" ;;
   chat) current >/dev/null; exec python3 "$root/lib/game.py" chat "$@" ;;
   serve) exec python3 "$root/lib/game.py" serve "$@" ;;
   doctor)
@@ -148,17 +156,24 @@ case $cmd in
       die "the bastion is off. Turn it back on from whatever powers it (the game page's Web tab), or warren reset"
     exec incus exec "$(cat "$state/bastion")" -- login -f learner ;;  # a real login: the motd, last login
   hint)
-    c=$(current) n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
+    c=$(current); resolved && die "this incident is resolved (warren postmortem)"
+    n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
     [[ -f $c/hints/$n.md ]] || die "no more hints"
     echo "$n" > "$state/hints"
     show "$c/hints/$n.md" ;;
   check)
-    c=$(current)
+    c=$(current); resolved && die "this incident is resolved (warren postmortem; warren start for another)"
     if [[ ${1:-} == --full ]]; then check "$c" && r=pass || r=fail
     else check_fails "$c" && r=fail || r=pass; fi
     echo "$(date +%s) $r" >> "$state/events"  # the chat answers it
     echo "checks this incident: $(wc -l < "$state/events")"
-    [[ $r == pass ]] ;;
+    [[ $r == pass ]] || exit 1
+    [[ -s $state/watcher ]] && kill -- -"$(cat "$state/watcher")" 2>/dev/null || true
+    echo "Resolved. What happened: warren postmortem" ;;
+  postmortem)
+    c=$(current); resolved || die "not until it's resolved"
+    [[ -f $c/postmortem.md ]] || die "this incident has no postmortem"
+    show "$c/postmortem.md" ;;
   solve) c=$(current); (cd "$c" && world ./solution/solve.sh) ;;
   test)
     c=$(find_challenge "${1:?challenge}")
@@ -174,6 +189,10 @@ case $cmd in
     check_fails "$c" || { echo "TEST FAILED: check passed on the broken world"; exit 1; }
     (cd "$c" && world ./solution/solve.sh)
     check "$c" || { echo "TEST FAILED: check failed after the reference solution"; exit 1; }
+    if [[ -x $c/recovered ]]; then
+      timeout 120 "$0" _recovered "$c" ||
+        { echo "TEST FAILED: recovered didn't notice the fix"; exit 1; }
+    fi
     if [[ ${2:-} == --wrong ]]; then
       for w in "$c"/solution/wrong/*.sh; do
         [[ -f $w ]] || continue

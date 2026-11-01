@@ -100,6 +100,7 @@ Real AWS on a stranger's account means leftovers are the main risk.
   chat                 # what colleagues say when the incident shows: symptoms only
   break                # starts the incident
   trigger              # optional: blocks until the incident shows; then the chat starts
+  recovered            # optional: blocks until users would see it working again; the chat's `back` lines
   check                # grades the live world from the host; exit 0 = pass, text report
   hints/1.md 2.md…     # static, in order
   solution/solve.sh    # reference fix
@@ -108,7 +109,7 @@ Real AWS on a stranger's account means leftovers are the main risk.
 ```
 
 - Scripts run from the challenge directory with `WARREN_WORLD` (the pack's world), `WARREN_TOOLS` (`tools/`, e.g. `console-probe.py`) and `INCUS_PROJECT` set.
-- `warren start <id>` resets the world, runs `break`, and watches `trigger` in the background: the learner explores until the chat says something is wrong. `warren check`, `hint`, `solve`. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes: every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. `warren check` (unless `--full`) and the test where it expects failure set `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. A pass always runs the whole check. Every check is counted, so passing on the fourteenth try shows. This is the main extensibility feature.
+- `warren start <id>` resets the world, runs `break`, and watches `trigger` in the background: the learner explores until the chat says something is wrong. Once it shows, the watcher runs `recovered`, so colleagues notice when it works again, fix or no fix. `warren check`, `hint`, `solve`. A passing check resolves the incident: no more checks or hints, the chat stays, and `warren postmortem` (or the page) shows `postmortem.md`. `warren reset` ends any incident. `warren test <id>` resets, breaks, asserts the incident shows and `check` fails, solves, asserts it passes (and that `recovered` notices): every scenario gets CI for free. `--wrong` also applies each known wrong fix to a freshly broken world and asserts the check rejects it, so the grading provably resists the cheap fixes. `warren check` (unless `--full`) and the test where it expects failure set `WARREN_FAIL_FAST=1`, and a long check may stop at its first failed probe. A pass always runs the whole check. Every check is counted, so passing on the fourteenth try shows. This is the main extensibility feature.
 - A good `break` doesn't plant the fault; it changes something outside the world's own mess that wakes a latent one (a vendor update, growth, a new automation). Then the base world never contains the fix, and the visible mess doesn't say which incident is running.
 - Checks don't wait for the fault: they bring forward the events that wake it (a cron job's next run, a burst of customers, a certificate's expiry date), so a check takes minutes, not a day. Only events outside the learner's control: never one the world's own config owns, which the learner may rightly have changed or removed.
 - Checks enforce the business constraints the chat states (if the boss says the service must stay up, restarting it every few minutes isn't a fix). They run on the host for now (a grader container later) and print text; JSON when a CLI needs it.
@@ -149,7 +150,7 @@ fail    Sam    Still broken here, I'm afraid.
 pass    Sam    It's back! Thanks.
 ```
 
-- `when` is a time after the incident shows (when `trigger` returns, or straight after `break` without one). `fail` lines answer each failed `warren check` in order (the last repeats); `pass` answers a passing one.
+- `when` is a time after the incident shows (when `trigger` returns, or straight after `break` without one). `fail` lines answer each failed `warren check` in order (the last repeats); `pass` answers a passing one; `back` is said when `recovered` returns. After `back` or `pass`, the timed lines stop.
 - `who` is one word; `what` is a line of markdown: it can link to the internet, or name a wiki page.
 - The chat is derived from the challenge's `chat`, when the incident showed and the check results, so the game server keeps no state of its own.
 - Read it on the web page, with `warren chat` on the host, with `chat` on the bastion, or over MCP. The learner can't post yet: with NPC colleagues (see LLMs) they will.

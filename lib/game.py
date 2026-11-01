@@ -31,8 +31,8 @@ def seconds(s):  # 0, 40s, 3m, 1h
 
 
 def script(text):
-    """A challenge's chat file: ([(seconds, who, what)], {'fail': [(who, what)], 'pass': [...]})."""
-    timed, replies = [], {'fail': [], 'pass': []}
+    """A challenge's chat file: ([(seconds, who, what)], {'fail': [(who, what)], 'pass': [...], 'back': [...]})."""
+    timed, replies = [], {'fail': [], 'pass': [], 'back': []}
     for line in text.splitlines():
         if not line.strip() or line.startswith('#'):
             continue
@@ -49,10 +49,10 @@ def messages(text, shown, events, now):
     if shown is None:
         return []
     timed, replies = script(text)
-    # Once a check passes, the incident's over: nobody's still ringing about it.
-    passed = min((t for t, kind in events if kind == 'pass' and t >= shown), default=None)
-    out = [(shown + d, who, what) for d, who, what in timed if passed is None or shown + d < passed]
-    used = {'fail': 0, 'pass': 0}
+    # Once it's back (people notice, or a check passes), nobody's still ringing about it.
+    over = min((t for t, kind in events if kind in ('pass', 'back') and t >= shown), default=None)
+    out = [(shown + d, who, what) for d, who, what in timed if over is None or shown + d < over]
+    used = {'fail': 0, 'pass': 0, 'back': 0}
     for t, kind in events:
         r = replies[kind]
         if r and t >= shown:  # each reply in order, then the last repeats
@@ -66,6 +66,8 @@ def current_chat():
     if not c or not (Path(c) / 'chat').is_file():
         return []
     events = [(int(t), k) for t, k in (l.split() for l in read('events').splitlines())]
+    if read('recovered').isdigit():  # people noticed it's back
+        events.append((int(read('recovered')), 'back'))
     return messages((Path(c) / 'chat').read_text(), int(inc) if inc.isdigit() else None, events, time.time())
 
 
@@ -140,6 +142,7 @@ def game_state():
         'current': Path(read('current')).name if read('current') else None,
         'incident': read('incident') or None,
         'checks': len(read('events').splitlines()),
+        'resolved': ' pass' in read('events'),
         'web': [{'port': int(p), 'host': h, 'title': t.replace('_', ' ')}
                 for p, h, t in (l.split(None, 2) for l in read('expose').splitlines())],
         'job': job,
@@ -147,11 +150,13 @@ def game_state():
 
 
 def markdown(path):
-    """A markdown page by its URL path: intro, welcome, site/<page>."""
+    """A markdown page by its URL path: intro, welcome, postmortem (once resolved), site/<page>."""
     if path == 'intro':
         return root / 'docs' / 'playing.md'
     if pack() and path == 'welcome':
         return pack() / 'welcome.md'
+    if path == 'postmortem' and read('current') and ' pass' in read('events'):
+        return Path(read('current')) / 'postmortem.md'
     if path.startswith('site/'):
         return internet().get(path[5:])
     return None

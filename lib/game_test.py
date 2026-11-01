@@ -12,6 +12,10 @@ assert said(100, [], 1000) == ['Down?', 'Customers are ringing.']
 assert said(100, [(150, 'fail')], 1000) == ['Down?', 'Still down.', 'Customers are ringing.']
 # Fixed before the 2 minutes were up: nobody rings after the thanks.
 assert said(100, [(150, 'pass')], 1000) == ['Down?', 'Back! Thanks.']
+# Noticed it's back before anyone checked: the back line, and no more ringing; then the check's thanks.
+chat += 'back Sam Oh, it works again!\n'
+assert said(100, [(150, 'back')], 1000) == ['Down?', 'Oh, it works again!']
+assert said(100, [(150, 'back'), (300, 'pass')], 1000) == ['Down?', 'Oh, it works again!', 'Back! Thanks.']
 # Browsing the world through *.localhost.
 assert game.world_site('shop.example.localhost:7000') == ('shop.example', 80)
 assert game.world_site('db1.port8080.localhost:7000') == ('db1', 8080)
