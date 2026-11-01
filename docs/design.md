@@ -35,7 +35,7 @@ Pack layout:
     image/image.sh     # optional: extra image setup (packages, units); runs from image/
     files/             # optional: pushed to /tmp/world on every host
     provision.sh       # optional: first boot of each host, `provision.sh <name>`
-    wiki/              # optional: the in-world wiki, on the bastion in /srv/wiki
+    wiki/              # optional: the in-world wiki, on the bastion in /srv/wiki and on any wiki host's web site
     agents.md          # optional: replaces the learner's AI agent instructions (default: components/bastion/AGENTS.md)
     agents.append.md   # optional: or added to the end of the default
     k8s/up.sh          # optional (standard tier): sets the cluster up (add-ons, apps), with KUBECONFIG set
@@ -223,7 +223,7 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 ## Todo
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
-- **Playing** (above), not built yet: a library wiki component, the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
+- **Playing** (above), not built yet: the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
 - **Host actions**: hosts on two PDUs (dual power supplies: off only when both are).
 - **Kubernetes**: provider-managed add-ons on the cloud console's page; webhooks from a managed control plane to pods.
 - **macOS**: Incus in a Lima VM. Incus VMs need nested virtualization (Apple silicon M3 or later, macOS 15); M1/M2 get containers only. Needs arm64 images. A container fallback for `vm` hosts would run most worlds there; scenarios that need a real kernel, disks, boot or clock (or isolated Kubernetes nodes) declare it and are skipped.

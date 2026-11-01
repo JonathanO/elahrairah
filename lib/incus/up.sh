@@ -129,15 +129,22 @@ fi
 # Web interfaces in the world (expose=<port>:<title>), on the learner's localhost from 7100 up, for the
 # game's web page.
 : > "$WARREN_STATE/expose"
-p=7100
+p=7100 links=
 for h in "${hosts[@]}"; do
   for kv in ${opts[$h]}; do
     [[ $kv == expose=* ]] || continue
     kv=${kv#expose=}
     incus config device add "$h" "expose-${kv%%:*}" proxy listen=tcp:127.0.0.1:$p connect=tcp:127.0.0.1:${kv%%:*} -q
     echo "$p $h ${kv#*:}" >> "$WARREN_STATE/expose"
+    links+="$h ${kv%%:*} $p"$'\n'
     p=$((p + 1))
   done
+done
+# The wiki component serves the wiki, linking to those web interfaces at their exposed ports.
+for h in "${hosts[@]}"; do
+  [[ $(opt "$h" component) == wiki ]] || continue
+  [[ -d $WARREN_WORLD/wiki ]] && incus file push -r -p "$WARREN_WORLD/wiki" "$h/srv/" -q
+  printf %s "${links:-}" | incus exec "$h" -- sh -c 'cat > /etc/wiki/links'
 done
 
 # Vendor manuals, for the internet: a component's manual.md, or for one sold under several names, the

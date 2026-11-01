@@ -5,7 +5,7 @@ This is break-fix training. The world is real: virtual machines and containers o
 ## How it goes
 
 1. **Read the welcome** (Welcome, above, or `mail` on the bastion), if the pack has one.
-2. **Look around.** `warren shell` puts you on the bastion, the host you work from. From there you can `ssh` to every host. If the pack has a wiki, it's in `/srv/wiki`. Nothing is broken yet.
+2. **Look around.** `warren shell` puts you on the bastion, the host you work from. From there you can `ssh` to every host. If the pack has a wiki, it's in `/srv/wiki`, and some worlds also run it as a web site (Web, above). Nothing is broken yet.
 3. **Start an incident** when you're ready (Incidents, above, or `warren start <incident>`). The world is reset, apart from your bastion, and at some point the chat lights up with what people are seeing.
 4. **Fix it.** Work from the bastion. The chat reports symptoms, not causes.
 5. **Check your fix** (Check my fix, or `warren check`). The check tests the live system, the way its users do, for long enough to know. Hints are there if you're stuck, one at a time.
