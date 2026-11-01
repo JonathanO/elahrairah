@@ -12,7 +12,7 @@ This is break-fix training. The world is real: virtual machines and containers o
 
 **Your browser in the world:** add `.localhost:7000` to a world address's name. `http://wiki/` is `http://wiki.localhost:7000/`, and `http://db1:8080/` is `http://db1.port8080.localhost:7000/`. You see what the bastion sees, outages included, and links in the pages you visit are rewritten to match (the text isn't). So are the links on this page. It needs no browser settings; `warren serve` must be running.
 
-Internet, above, has the pages the world could find online, such as vendor manuals; the bastion reaches the same pages as `http://internet/`. Web, if the pack has any, lists web interfaces exposed straight to your machine.
+The world has its own internet, `http://internet/`: vendor manuals and the like. Web, above, if the pack has any, lists web interfaces exposed straight to your machine.
 
 ## The rules
 

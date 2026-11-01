@@ -127,13 +127,13 @@ Real AWS on a stranger's account means leftovers are the main risk.
 
 ### Outside the world: `warren serve`
 
-The learner's front door: a small web server on the host (Python standard library). It holds what would come from outside the company in real life: the training itself, and the internet.
+The learner's front door: a small web server on the host (Python standard library). It holds what would come from outside the company in real life: the training itself, and (on its world's side) the internet.
 
 1. **Intro**: `docs/playing.md`, the same for every pack: how to play, the rules (fair play, using AI), and setup (`warren doctor` checks the host's tools). No role play: who the learner is and where they work is the pack's, in its welcome.
 2. **Welcome**: the pack's `welcome.md`, the new starter's first email: the company, the job, who's who. Also in the learner's mailbox on the bastion.
 3. **Explore**: `warren shell`, the wiki, the hosts. Nothing is broken yet.
 4. **Incidents**: the scenario list. Start one when ready; the chat says when something breaks. Check and hints are here too.
-5. **The internet**: the pack's `site/`, and each component's manuals as its vendor's documentation (these move out of the in-world wiki).
+5. **The internet**, `http://internet/` in the world: the pack's `site/`, and each component's manuals as its vendor's documentation. No tab of its own: the learner finds it the way staff would, from the wiki's links or by knowing the address. Markdown for `curl` and MCP; rendered for a browser.
 
 It listens three times. The learner's side (localhost:7000) has everything. A third is for host actions (below). The world's side (localhost:7001) has only the chat and the internet, read-only: no hints, checks or controls. The bastion reaches it as `http://internet/` through an Incus proxy device (`bind=instance`), so the world can look things up online without seeing the game. On the bastion, `chat [-f]` reads the chat and `mail` the welcome email.
 

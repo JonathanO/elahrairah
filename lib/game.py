@@ -10,7 +10,7 @@ vendor/ (the world's components' manuals).
 (localhost:7001: the chat, the internet and MCP, read-only), which the bastion reaches as http://internet/;
 and host actions (localhost:7002), which only hosts whose component declares them can reach.
 """
-import http.client, json, os, pty, re, select, socket, subprocess, sys, threading, time
+import html, http.client, json, os, pty, re, select, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -137,7 +137,6 @@ def game_state():
     return {
         'pack': p.name if p else None,
         'welcome': bool(p and (p / 'welcome.md').is_file()),
-        'site': sorted(internet()),
         'challenges': [{'id': c.name, **{f: field(c, f) for f in ('title', 'level', 'tier')}} for c in cs],
         'current': Path(read('current')).name if read('current') else None,
         'incident': read('incident') or None,
@@ -150,15 +149,13 @@ def game_state():
 
 
 def markdown(path):
-    """A markdown page by its URL path: intro, welcome, postmortem (once resolved), site/<page>."""
+    """A markdown page by its URL path: intro, welcome, postmortem (once resolved)."""
     if path == 'intro':
         return root / 'docs' / 'playing.md'
     if pack() and path == 'welcome':
         return pack() / 'welcome.md'
     if path == 'postmortem' and read('current') and ' pass' in read('events'):
         return Path(read('current')) / 'postmortem.md'
-    if path.startswith('site/'):
-        return internet().get(path[5:])
     return None
 
 
@@ -392,13 +389,20 @@ class World(Handler):
         if not self.local():
             return self.send('forbidden\n', 'text/plain', 403)
         path = self.path.split('?')[0].strip('/')
-        if path == '':
-            return self.send(index(), 'text/markdown')
         if path == 'chat':
             return self.send(''.join(l + '\n' for l in chat_lines()), 'text/plain')
-        if path in internet():
-            return self.send(page(internet()[path]), 'text/markdown')
-        self.send('not found\n', 'text/plain', 404)
+        if path != '' and path not in internet():
+            return self.send('not found\n', 'text/plain', 404)
+        text = index() if path == '' else page(internet()[path])
+        if 'text/html' not in self.headers.get('Accept', ''):
+            return self.send(text, 'text/markdown')
+        # A browser (or w3m): the markdown in a page, rendered where scripts run.
+        title = next((l[2:] for l in text.splitlines() if l.startswith('# ')), path)
+        self.send(f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title><style>body{{font:16px/1.6 system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;color:#222}}
+pre{{white-space:pre-wrap;background:#f4f4f4;padding:.8rem}} table{{border-collapse:collapse}} td,th{{border:1px solid #ddd;padding:.3rem .6rem}}</style>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script></head><body><pre id="md">{html.escape(text)}</pre>
+<script>if (window.marked) {{ const m = document.getElementById('md'); m.outerHTML = '<main>' + marked.parse(m.textContent) + '</main>'; }}</script></body></html>''', 'text/html')
 
     def do_POST(self):  # MCP, streamable HTTP with plain JSON responses
         if not self.local() or self.path.split('?')[0] != '/mcp':

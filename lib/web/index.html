@@ -63,16 +63,11 @@ const here = () => location.hash.slice(2) || 'intro';
 
 async function page() {
   const route = here();
-  const section = route.startsWith('site/') ? 'internet' : route;
-  for (const a of $('nav').children) a.className = section === a.dataset.r ? 'on' : '';
+  for (const a of $('nav').children) a.className = route === a.dataset.r ? 'on' : '';
   if (route === 'incidents') return incidents();
   if (route === 'web') {
     $('page').innerHTML = '<h1>Web interfaces</h1><p>In the world, opened from your machine.</p><ul>' + st.web.map(w =>
       `<li><a href="http://localhost:${w.port}/" target="_blank">${esc(w.title)}</a> <span class="muted">(${esc(w.host)})</span></li>`).join('') + '</ul>';
-    return;
-  }
-  if (route === 'internet') {
-    $('page').innerHTML = '<h1>The internet</h1><ul>' + st.site.map(p => `<li><a href="#/site/${esc(p)}">${esc(p.replace(/\.md$/, ''))}</a></li>`).join('') + '</ul>';
     return;
   }
   const r = await fetch('md/' + route);
@@ -110,7 +105,7 @@ function incidents() {
 async function refresh() {
   st = await (await fetch('api/state')).json();
   $('pack').textContent = st.pack || 'warren';
-  const nav = [['intro', 'Intro'], st.welcome && ['welcome', 'Welcome'], ['incidents', 'Incidents'], st.site.length && ['internet', 'Internet'], st.web.length && ['web', 'Web']].filter(Boolean);
+  const nav = [['intro', 'Intro'], st.welcome && ['welcome', 'Welcome'], ['incidents', 'Incidents'], st.web.length && ['web', 'Web']].filter(Boolean);
   const html = nav.map(([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`).join('');
   if (navHtml !== html) { navHtml = $('nav').innerHTML = html; page(); }
   const j = st.job;
