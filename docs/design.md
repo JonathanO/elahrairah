@@ -96,7 +96,8 @@ Real AWS on a stranger's account means leftovers are the main risk.
 
 ```
 <pack>/<id>/
-  challenge.toml       # title, level (junior|mid|senior), tier (small|standard)
+  challenge.toml       # title, level (junior|mid|senior), tier (small|standard), optional order (a number:
+                       # the list's order, for a pack whose incidents tell a story; the rest follow by name)
   chat                 # what colleagues say when the incident shows: symptoms only
   break                # starts the incident
   trigger              # optional: blocks until the incident shows; then the chat starts

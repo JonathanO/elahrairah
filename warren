@@ -64,6 +64,13 @@ find_challenge() {
 }
 current() { [[ -s $state/current ]] || die "no challenge started (warren start <challenge>)"; cat "$state/current"; }
 field() { sed -n "s/^$2 *= *\"\(.*\)\"/\1/p" "$1/challenge.toml"; }
+# A pack's challenge directories in its order: challenge.toml's `order = <n>`, then by name.
+challenges() {
+  local t
+  for t in "$1"/*/challenge.toml; do
+    [[ -f $t ]] && echo "$(sed -n 's/^order *= *\([0-9]*\).*/\1/p' "$t" | grep . || echo 999999) $(dirname "$t")"
+  done | sort -k1,1n -k2 | cut -d' ' -f2-
+}
 show() { grep -v '^<!-- ELAHRAIRAH CANARY' "$1"; }
 tier() { cat "$state/tier" 2>/dev/null || echo small; }
 # World scripts get the pack's world, its tier and, with a Kubernetes cluster, its admin kubeconfig.
@@ -117,9 +124,7 @@ case $cmd in
   reset) active >/dev/null; end_incident; reset_world ;;
   list)
     for p in $(each_pack); do
-      for c in "$p"/*/challenge.toml; do
-        [[ -f $c ]] || continue
-        c=$(dirname "$c")
+      challenges "$p" | while read -r c; do
         printf '%-14s %-18s %-8s %-9s %s\n' "$(basename "$p")" "$(basename "$c")" "$(field "$c" level)" "$(field "$c" tier)" "$(field "$c" title)"
       done
     done ;;

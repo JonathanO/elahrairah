@@ -131,9 +131,15 @@ def field(c, name):
     return m[1] if m else ''
 
 
+def order(c):
+    """A challenge's place in its pack: challenge.toml's `order = <n>`, then by name."""
+    m = re.search(r'^order *= *(\d+)', (c / 'challenge.toml').read_text(), re.M)
+    return (int(m[1]) if m else 999999, c.name)
+
+
 def game_state():
     p = pack()
-    cs = sorted(c.parent for c in p.glob('*/challenge.toml')) if p else []
+    cs = sorted((c.parent for c in p.glob('*/challenge.toml')), key=order) if p else []
     return {
         'pack': p.name if p else None,
         'welcome': bool(p and (p / 'welcome.md').is_file()),
