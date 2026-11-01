@@ -131,6 +131,12 @@ def field(c, name):
     return m[1] if m else ''
 
 
+def solved():
+    """{challenge: checks it took}: what the learner has solved in this pack (warren keeps it)."""
+    f = state / 'solved' / pack().name if pack() else None
+    return {c: int(n) for c, n, _ in (l.split() for l in f.read_text().splitlines())} if f and f.is_file() else {}
+
+
 def order(c):
     """A challenge's place in its pack: challenge.toml's `order = <n>`, then by name."""
     m = re.search(r'^order *= *(\d+)', (c / 'challenge.toml').read_text(), re.M)
@@ -148,6 +154,7 @@ def game_state():
         'incident': read('incident') or None,
         'checks': len(read('events').splitlines()),
         'resolved': ' pass' in read('events'),
+        'solved': solved(),
         'web': [{'port': int(p), 'host': h, 'title': t.replace('_', ' ')}
                 for p, h, t in (l.split(None, 2) for l in read('expose').splitlines())],
         'job': job,
@@ -155,13 +162,13 @@ def game_state():
 
 
 def markdown(path):
-    """A markdown page by its URL path: intro, welcome, postmortem (once resolved)."""
+    """A markdown page by its URL path: intro, welcome, postmortem/<challenge> (once solved)."""
     if path == 'intro':
         return root / 'docs' / 'playing.md'
     if pack() and path == 'welcome':
         return pack() / 'welcome.md'
-    if path == 'postmortem' and read('current') and ' pass' in read('events'):
-        return Path(read('current')) / 'postmortem.md'
+    if path.startswith('postmortem/') and path[11:] in solved():
+        return pack() / path[11:] / 'postmortem.md'
     return None
 
 

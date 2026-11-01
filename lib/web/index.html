@@ -27,18 +27,19 @@
   button:disabled { opacity: .5; cursor: default; }
   table { border-collapse: collapse; } td, th { border: 1px solid var(--line); padding: .3rem .6rem; text-align: left; }
   pre { background: var(--panel); padding: .8rem; overflow-x: auto; white-space: pre-wrap; }
-  #job:empty { display: none; }
+  #job summary { cursor: pointer; color: var(--muted); font-family: ui-monospace, monospace; font-size: .9rem; margin-top: 1rem; }
+  .solved { color: var(--accent); font-size: .9rem; }
   @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } main { padding: 1rem; } }
 </style>
 </head>
 <body>
 <header><b id="pack">warren</b><nav id="nav"></nav></header>
 <div class="grid">
-  <main><div id="page"></div><pre id="job"></pre></main>
+  <main><div id="page"></div><details id="job" hidden><summary id="jobcmd"></summary><pre id="jobout"></pre></details></main>
   <aside><h2>Chat</h2><div id="chat"><p class="muted">Quiet. Nothing's wrong yet.</p></div></aside>
 </div>
 <script>
-let st = {}, navHtml = '', chatHtml = '';
+let st = {}, navHtml = '', chatHtml = '', jobKey = '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 // World addresses (http://wiki/) open through warren serve, as http://wiki.localhost:7000/ (see game.py).
@@ -84,20 +85,22 @@ async function page() {
 }
 
 function incidents() {
-  const cur = st.current, inc = st.incident;
+  const cur = st.current, inc = st.incident, checks = n => `${n} check${n === 1 ? '' : 's'}`;
+  const title = (st.challenges.find(c => c.id === cur) || {}).title || cur;
   let h = '<h1>Incidents</h1>';
   if (cur) {
     if (st.resolved) {
-      h += `<p>Current: <b>${esc(cur)}</b>. Resolved, after ${st.checks} check${st.checks === 1 ? '' : 's'}. <a href="#/postmortem">What happened</a></p>`;
+      h += `<p>Current: <b>${esc(title)}</b>. Resolved, after ${checks(st.checks)}. <a href="#/postmortem/${esc(cur)}">What happened</a></p>`;
     } else {
-      h += `<p>Current: <b>${esc(cur)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
+      h += `<p>Current: <b>${esc(title)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
         inc ? 'Something is wrong: see the chat.' : 'The incident has started. The chat will tell you when people notice something; until then, look around with <code>warren shell</code>.') +
         (st.checks ? ` Checks so far: ${st.checks}.` : '') + '</p>';
       h += '<p><button onclick="post(\'api/do/check\')">Check my fix</button> <button onclick="post(\'api/do/hint\')">Hint</button></p>';
     }
   }
-  h += '<table><tr><th>Incident</th><th>Level</th><th></th></tr>' + st.challenges.map(c =>
-    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td><button onclick="post('api/start/${esc(c.id)}')">${c.id === cur ? 'Restart' : 'Start'}</button></td></tr>`).join('') + '</table>';
+  h += '<table><tr><th>Incident</th><th>Level</th><th>Solved</th><th></th></tr>' + st.challenges.map(c =>
+    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td>${c.id in st.solved ?
+      `<span class="solved">&#10003; in ${checks(st.solved[c.id])}</span> &middot; <a href="#/postmortem/${esc(c.id)}">What happened</a>` : ''}</td><td><button onclick="post('api/start/${esc(c.id)}')">${c.id === cur ? 'Restart' : 'Start'}</button></td></tr>`).join('') + '</table>';
   h += '<p class="muted">Starting one resets the world: anything you changed on its hosts is lost. Your bastion is kept as it is.</p>';
   $('page').innerHTML = h;
 }
@@ -111,7 +114,15 @@ async function refresh() {
   const j = st.job;
   // A command's output shows on its own page: doctor's on the intro, the incident's on Incidents.
   const shown = j.cmd && here() === (j.cmd === 'doctor' ? 'intro' : 'incidents');
-  $('job').textContent = shown ? `$ warren ${j.cmd}\n${j.output}${j.running ? '…' : ''}` : '';
+  $('job').hidden = !shown;
+  if (shown) {
+    $('jobcmd').textContent = `$ warren ${j.cmd}` + (j.running ? ' …' : j.code ? ` (exit ${j.code})` : '');
+    $('jobout').textContent = j.output;
+    // Open while it runs; once done, a start or a passing check folds away (the page says what it did).
+    const key = j.cmd + j.running;
+    if (key !== jobKey) $('job').open = j.running || !(j.code === 0 && (j.cmd.startsWith('start') || j.cmd === 'check'));
+    jobKey = key;
+  }
   for (const b of document.querySelectorAll('main button')) b.disabled = j.running;
   const msgs = await (await fetch('api/chat')).json();
   const chat = msgs.map(m => `<p><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time><b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
