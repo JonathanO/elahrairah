@@ -160,7 +160,7 @@ The world's side also serves MCP at `http://internet/mcp` (streamable HTTP, JSON
 
 ### Inside the world
 
-In-world web services (the wiki, a status page) are library components on the world's own hosts, so they see the world's DNS and outages. The learner's browser isn't in the world, so a host can expose a port to the game's web page: `expose=80:Wiki` (an Incus proxy from localhost:7100 and up; containers only, `_` for a space in the title).
+In-world web services (the wiki, a status page) are library components on the world's own hosts, so they see the world's DNS and outages. The learner's browser isn't in the world, so `warren serve` lets it in: `http://<name>.localhost:7000/` is `http://<name>/` from the bastion (`.port<n>` before `.localhost` for another port). Browsers send `*.localhost` to the machine itself whatever their proxy settings, so this works on managed machines too. `serve` tunnels each request through a web proxy on the bastion (tinyproxy, forwarded to localhost:7099), so names, routes and outages are the bastion's, and rewrites links to absolute `http://` URLs in what comes back (quoted ones: attributes, `url(...)`, script strings; and redirects) to match, leaving text as the world wrote it; websockets pass through. Pages that build absolute URLs in JavaScript would miss the rewrite. Cross-site posts to world sites are refused. A host can also expose a port straight to the learner's machine, bypassing the world's network: `expose=80:PDU` (an Incus proxy from localhost:7100 and up, listed under Web; containers only, `_` for a space in the title).
 
 ### Host actions
 

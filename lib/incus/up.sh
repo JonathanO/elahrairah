@@ -107,6 +107,8 @@ if [[ -n ${bastion:-} ]]; then
   # internet, MCP for agents).
   incus config device add "$bastion" internet proxy bind=instance listen=tcp:127.0.0.80:80 connect=tcp:127.0.0.1:7001 -q
   incus exec "$bastion" -- sh -c 'echo "127.0.0.80 internet" >> /etc/hosts'
+  # And the way in, for the learner's browser: its web proxy, which warren serve tunnels *.localhost through.
+  incus config device add "$bastion" browse proxy listen=tcp:127.0.0.1:7099 connect=tcp:127.0.0.1:8888 -q
   echo '{"mcpServers": {"internet": {"type": "http", "url": "http://internet/mcp"}}}' |
     incus exec "$bastion" -- su learner -c 'cat > ~/.mcp.json'
   echo '{"enabledMcpjsonServers": ["internet"]}' | incus exec "$bastion" -- su learner -c 'mkdir -p ~/.claude && cat > ~/.claude/settings.json'
@@ -129,22 +131,20 @@ fi
 # Web interfaces in the world (expose=<port>:<title>), on the learner's localhost from 7100 up, for the
 # game's web page.
 : > "$WARREN_STATE/expose"
-p=7100 links=
+p=7100
 for h in "${hosts[@]}"; do
   for kv in ${opts[$h]}; do
     [[ $kv == expose=* ]] || continue
     kv=${kv#expose=}
     incus config device add "$h" "expose-${kv%%:*}" proxy listen=tcp:127.0.0.1:$p connect=tcp:127.0.0.1:${kv%%:*} -q
     echo "$p $h ${kv#*:}" >> "$WARREN_STATE/expose"
-    links+="$h ${kv%%:*} $p"$'\n'
     p=$((p + 1))
   done
 done
-# The wiki component serves the wiki, linking to those web interfaces at their exposed ports.
+# The wiki component serves the wiki.
 for h in "${hosts[@]}"; do
-  [[ $(opt "$h" component) == wiki ]] || continue
-  [[ -d $WARREN_WORLD/wiki ]] && incus file push -r -p "$WARREN_WORLD/wiki" "$h/srv/" -q
-  printf %s "${links:-}" | incus exec "$h" -- sh -c 'cat > /etc/wiki/links'
+  [[ $(opt "$h" component) == wiki && -d $WARREN_WORLD/wiki ]] || continue
+  incus file push -r -p "$WARREN_WORLD/wiki" "$h/srv/" -q
 done
 
 # Vendor manuals, for the internet: a component's manual.md, or for one sold under several names, the

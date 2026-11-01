@@ -5,11 +5,12 @@ State is files in $WARREN_STATE, written by `warren`: pack, current (the challen
 incident (when it showed, epoch seconds, or "failed"), events ("<epoch> pass|fail" per check),
 vendor/ (the world's components' manuals).
 
-`warren serve` listens three times: the learner's web page (localhost:7000); the world's side
+`warren serve` listens three times: the learner's web page (localhost:7000, and the world's web sites as
+<name>.localhost:7000, through the bastion); the world's side
 (localhost:7001: the chat, the internet and MCP, read-only), which the bastion reaches as http://internet/;
 and host actions (localhost:7002), which only hosts whose component declares them can reach.
 """
-import json, os, pty, re, select, subprocess, sys, threading, time
+import http.client, json, os, pty, re, select, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -176,7 +177,140 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# Browsing the world: http://shop.example.localhost:7000/ is http://shop.example/ as the bastion sees it
+# (browsers send *.localhost to this machine, whatever their proxy settings), through the bastion's web
+# proxy (127.0.0.1:7099, a CONNECT tunnel per request). A port other than 80 is a label:
+# http://db1.port8080.localhost:7000/. Links to absolute http:// URLs in what comes back are rewritten to match.
+PROXY = 7099
+serve_port = 7000
+HOP = {'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding',
+       'upgrade', 'accept-encoding', 'content-length'}
+# Quoted (href="...", url(...), a script's strings), so text on a page still says what the world says.
+WORLD_URL = re.compile(r'(?<=["\'(])http://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::(\d+))?')
+
+
+def world_site(host):
+    """('shop.example', 80) for the Host header shop.example.localhost:7000; None when it isn't one."""
+    h = (host or '').rsplit(':', 1)[0].lower()
+    if not h.endswith('.localhost'):
+        return None
+    name, _, port = h[:-10].rpartition('.port')
+    return (name, int(port)) if name and port.isdigit() else (h[:-10], 80)
+
+
+def to_browser(text):
+    """Links to http://shop.example/ and http://db1:8080/ in a page (or a Location), as the browser reaches them."""
+    def url(m):
+        host, port = m[1], m[2]
+        # ponytail: XML namespaces are the one kind of http:// URL that's a name, not a link; add more if met
+        if host.lower() in ('localhost', 'www.w3.org') or host.lower().endswith('.localhost'):
+            return m[0]
+        return f'http://{host}{f".port{port}" if port and port != "80" else ""}.localhost:{serve_port}'
+    return WORLD_URL.sub(url, text)
+
+
+def from_browser(text):
+    """The other way, for Origin and Referer."""
+    def url(m):
+        site = world_site(f'{m[1]}:{serve_port}')
+        return f'http://{site[0]}{f":{site[1]}" if site[1] != 80 else ""}'
+    return re.sub(rf'http://([A-Za-z0-9.-]+\.localhost):{serve_port}', url, text)
+
+
+def tunnel(site, port):
+    s = socket.create_connection(('127.0.0.1', PROXY), timeout=60)
+    s.sendall(f'CONNECT {site}:{port} HTTP/1.1\r\nHost: {site}:{port}\r\n\r\n'.encode())
+    head = b''
+    while b'\r\n\r\n' not in head:
+        b = s.recv(1)
+        if not b:
+            break
+        head += b
+    status = head.split(b'\r\n', 1)[0].decode(errors='replace')
+    if ' 200' not in status:
+        s.close()
+        raise OSError(status or 'no answer')
+    return s
+
+
 class Learner(Handler):
+    def browse(self, site, port):
+        # Other sites can link here, but not post: a cross-site request has an Origin that isn't ours.
+        origin = self.headers.get('Origin')
+        if self.command not in ('GET', 'HEAD') and origin and not world_site(origin.split('//')[-1]) and \
+                origin.split('//')[-1].split(':')[0] not in self.names:
+            return self.send({'error': 'forbidden'}, code=403)
+        headers = {k: from_browser(v) for k, v in self.headers.items() if k.lower() not in HOP | {'host'}}
+        headers['Host'] = site if port == 80 else f'{site}:{port}'
+        try:
+            s = tunnel(site, port)
+        except OSError as e:
+            return self.send(f'<h1>Can\'t reach {site}</h1><p>From the bastion: {e}</p>', 'text/html', 502)
+        if self.headers.get('Upgrade'):  # a websocket: hand over the request, then copy both ways
+            s.settimeout(None)
+            req = [f'{self.command} {self.path} HTTP/1.1', *(f'{k}: {v}' for k, v in headers.items()),
+                   f'Connection: Upgrade', f'Upgrade: {self.headers["Upgrade"]}', '', '']
+            s.sendall('\r\n'.join(req).encode())
+            def copy(a, b):
+                try:
+                    while d := a.recv(65536):
+                        b.sendall(d)
+                except OSError:
+                    pass
+                for x in (a, b):
+                    try:
+                        x.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+            t = threading.Thread(target=copy, args=(s, self.connection), daemon=True)
+            t.start()
+            copy(self.connection, s)
+            t.join()
+            self.close_connection = True
+            return
+        n = int(self.headers.get('Content-Length') or 0)
+        body = self.rfile.read(n) if n else None
+        conn = http.client.HTTPConnection(site, port, timeout=60)
+        conn.sock = s
+        conn.request(self.command, self.path, body, headers)
+        r = conn.getresponse()
+        self.send_response(r.status, r.reason)
+        for k, v in r.getheaders():
+            if k.lower() in HOP:
+                continue
+            if k.lower() == 'location':
+                v = to_browser(f'"{v}"')[1:-1]
+            if k.lower() == 'set-cookie':
+                v = re.sub(r';\s*domain=[^;]*', '', v, flags=re.I)  # host-only: the browser's name differs
+            self.send_header(k, v)
+        ctype = r.getheader('Content-Type', '')
+        if re.match(r'text/|application/(javascript|json|xml|xhtml)', ctype):
+            data = to_browser(r.read().decode('utf-8', 'surrogateescape')).encode('utf-8', 'surrogateescape')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(data)
+        else:
+            self.end_headers()  # HTTP/1.0: the body runs to the end of the connection
+            while self.command != 'HEAD' and (d := r.read(65536)):
+                self.wfile.write(d)
+        conn.close()
+
+    def handle_one_request(self):
+        # A world site takes any method; the game's own page only GET and POST.
+        self.raw_requestline = self.rfile.readline(65537)
+        if not self.raw_requestline or not self.parse_request():
+            self.close_connection = True
+            return
+        site = world_site(self.headers.get('Host'))
+        if site:
+            self.browse(*site)
+        elif self.command in ('GET', 'POST'):
+            getattr(self, 'do_' + self.command)()
+        else:
+            self.send({'error': 'method not allowed'}, code=405)
+        self.wfile.flush()
+
     def do_GET(self):
         if not self.local():
             return self.send({'error': 'forbidden'}, code=403)
@@ -338,7 +472,8 @@ class Actions(Handler):
         self.end_headers()
         self.wfile.flush()
         master, slave = pty.openpty()
-        proc = subprocess.Popen(['incus', 'console', h], stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        # --force: a session that ended badly (a closed browser tab) would otherwise hold the console.
+        proc = subprocess.Popen(['incus', 'console', '--force', h], stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         os.close(slave)
         sock = self.connection
         try:
@@ -449,6 +584,8 @@ def power_on(h):
 
 
 def serve(port):
+    global serve_port
+    serve_port = port
     for p, h in ((7001, World), (7002, Actions)):
         threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', p), h).serve_forever, daemon=True).start()
     print(f'http://localhost:{port}/  (Ctrl-C to stop)')

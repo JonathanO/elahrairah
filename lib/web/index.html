@@ -38,9 +38,19 @@
   <aside><h2>Chat</h2><div id="chat"><p class="muted">Quiet. Nothing's wrong yet.</p></div></aside>
 </div>
 <script>
-let st = {}, navHtml = '';
+let st = {}, navHtml = '', chatHtml = '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+// World addresses (http://wiki/) open through warren serve, as http://wiki.localhost:7000/ (see game.py).
+const world = el => {
+  for (const a of el.querySelectorAll('a[href^="http://"]')) {
+    const u = new URL(a.href);
+    if (u.hostname === 'localhost' || u.hostname.endsWith('.localhost')) continue;
+    u.hostname += (u.port ? '.port' + u.port : '') + '.localhost';
+    u.port = location.port;
+    a.href = u; a.target = '_blank';
+  }
+};
 const md = (s, inline) => window.marked ? (inline ? marked.parseInline(s) : marked.parse(s)) : '<pre>' + esc(s) + '</pre>';
 
 async function post(path) {
@@ -66,6 +76,7 @@ async function page() {
   const r = await fetch('md/' + route);
   if (!r.ok) { $('page').innerHTML = '<p class="muted">Not found.</p>'; return; }
   $('page').innerHTML = md(await r.text());
+  world($('page'));
   // Relative links between pages stay in the page.
   const dir = route.includes('/') ? route.slice(0, route.lastIndexOf('/') + 1) : '';
   for (const a of $('page').querySelectorAll('a[href$=".md"]')) {
@@ -102,7 +113,7 @@ async function refresh() {
   const msgs = await (await fetch('api/chat')).json();
   const chat = msgs.map(m => `<p><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time><b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
     || '<p class="muted">Quiet. Nothing\'s wrong yet.</p>';
-  if ($('chat').innerHTML !== chat) { $('chat').innerHTML = chat; $('chat').scrollTop = 1e9; }
+  if (chatHtml !== chat) { chatHtml = $('chat').innerHTML = chat; world($('chat')); $('chat').scrollTop = 1e9; }
 }
 
 window.onhashchange = page;
