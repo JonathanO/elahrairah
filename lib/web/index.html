@@ -113,14 +113,18 @@ async function refresh() {
   if (navHtml !== html) { navHtml = $('nav').innerHTML = html; page(); }
   const j = st.job;
   // A command's output shows on its own page: doctor's on the intro, the incident's on Incidents.
-  const shown = j.cmd && here() === (j.cmd === 'doctor' ? 'intro' : 'incidents');
+  // Said in the learner's words, never as the command: a challenge's id could give the incident away.
+  // A start shows only while it runs, or if it failed; the page says the rest.
+  const kind = (j.cmd || '').split(' ')[0], ok = j.code === 0;
+  const shown = kind && here() === (kind === 'doctor' ? 'intro' : 'incidents') && !(kind === 'start' && !j.running && ok);
   $('job').hidden = !shown;
   if (shown) {
-    $('jobcmd').textContent = `$ warren ${j.cmd}` + (j.running ? ' …' : j.code ? ` (exit ${j.code})` : '');
-    $('jobout').textContent = j.output;
-    // Open while it runs; once done, a start or a passing check folds away (the page says what it did).
+    $('jobcmd').textContent = j.running ? {start: 'Starting the incident…', check: 'Checking your fix…', hint: 'Hint…', doctor: 'Checking your setup…'}[kind]
+      : {start: "The incident didn't start", check: ok ? 'Check: passed' : 'Check: failed', hint: 'Hint', doctor: 'Your setup'}[kind];
+    $('jobout').textContent = kind === 'start' && j.running ? '' : j.output;
+    // Open while a check, hint or doctor runs; a passing check folds away (the page says it's resolved).
     const key = j.cmd + j.running;
-    if (key !== jobKey) $('job').open = j.running || !(j.code === 0 && (j.cmd.startsWith('start') || j.cmd === 'check'));
+    if (key !== jobKey) $('job').open = kind === 'start' ? !j.running : j.running || !(ok && kind === 'check');
     jobKey = key;
   }
   for (const b of document.querySelectorAll('main button')) b.disabled = j.running;

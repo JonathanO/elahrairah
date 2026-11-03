@@ -95,7 +95,7 @@ Real AWS on a stranger's account means leftovers are the main risk.
 ## Challenge contract
 
 ```
-<pack>/<id>/
+<pack>/<id>/             # the id is the learner's handle on it (warren list, warren start): name the symptom, never the cause
   challenge.toml       # title, level (junior|mid|senior), tier (small|standard), optional order (a number:
                        # the list's order, for a pack whose incidents tell a story; the rest follow by name)
   chat                 # what colleagues say when the incident shows: symptoms only
