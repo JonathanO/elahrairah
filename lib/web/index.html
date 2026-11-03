@@ -86,11 +86,11 @@ async function page() {
 
 function incidents() {
   const cur = st.current, inc = st.incident, checks = n => `${n} check${n === 1 ? '' : 's'}`;
-  const title = (st.challenges.find(c => c.id === cur) || {}).title || cur;
+  const title = (st.challenges.find(c => c.n === cur) || {}).title || '';
   let h = '<h1>Incidents</h1>';
   if (cur) {
     if (st.resolved) {
-      h += `<p>Current: <b>${esc(title)}</b>. Resolved, after ${checks(st.checks)}. <a href="#/postmortem/${esc(cur)}">What happened</a></p>`;
+      h += `<p>Current: <b>${esc(title)}</b>. Resolved, after ${checks(st.checks)}. <a href="#/postmortem/${cur}">What happened</a></p>`;
     } else {
       h += `<p>Current: <b>${esc(title)}</b>. ` + (inc === 'failed' ? 'The incident never showed; see the output below.' :
         inc ? 'Something is wrong: see the chat.' : 'The incident has started. The chat will tell you when people notice something; until then, look around with <code>warren shell</code>.') +
@@ -99,8 +99,8 @@ function incidents() {
     }
   }
   h += '<table><tr><th>Incident</th><th>Level</th><th>Solved</th><th></th></tr>' + st.challenges.map(c =>
-    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td>${c.id in st.solved ?
-      `<span class="solved">&#10003; in ${checks(st.solved[c.id])}</span> &middot; <a href="#/postmortem/${esc(c.id)}">What happened</a>` : ''}</td><td><button onclick="post('api/start/${esc(c.id)}')">${c.id === cur ? 'Restart' : 'Start'}</button></td></tr>`).join('') + '</table>';
+    `<tr><td>${esc(c.title)}</td><td>${esc(c.level)}</td><td>${c.solved != null ?
+      `<span class="solved">&#10003; in ${checks(c.solved)}</span> &middot; <a href="#/postmortem/${c.n}">What happened</a>` : ''}</td><td><button onclick="post('api/start/${c.n}')">${c.n === cur ? 'Restart' : 'Start'}</button></td></tr>`).join('') + '</table>';
   h += '<p class="muted">Starting one resets the world: anything you changed on its hosts is lost. Your bastion is kept as it is.</p>';
   $('page').innerHTML = h;
 }

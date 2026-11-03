@@ -16,18 +16,18 @@ usage: warren <command> [args]
   up [pack] [small|standard]   (re)create a pack's world (standard adds its tier=standard hosts: Kubernetes)
   down                         delete the world
   reset                        put the world back to its base state (and end any incident)
-  list                         list challenges
+  list [--ids]                 list the incidents, numbered (--ids: and their ids, for pack authors)
   serve [port]                 the game's web page (default port 7000): intro, incidents, chat
   doctor                       check this machine has what warren needs
-  start <challenge>            reset and start an incident; the chat says when something breaks
+  start <n>                    reset and start incident n (from warren list); the chat says when something breaks
   chat [-f]                    show the chat (-f: keep following)
   shell                        log in to the bastion
   hint                         show the next hint
   check [--full]               grade the current challenge (stops at the first failure; --full: the whole report);
                                a pass resolves the incident
-  postmortem [challenge]       what happened, once you've solved it (default: the current one)
+  postmortem [n]               what happened, once you've solved it (default: the current one)
   solve                        apply the reference solution (spoiler)
-  test <challenge> [--wrong]   CI: reset, break, incident shows, check fails, solve, check passes (and
+  test <id> [--wrong]          CI: reset, break, incident shows, check fails, solve, check passes (and
                                recovered notices);
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
 
@@ -59,12 +59,16 @@ resolved() { grep -qs ' pass$' "$state/events"; }
 # What the learner has solved in each pack, kept across incidents, resets and down: "<challenge> <checks> <epoch>".
 solved_file() { echo "$state/solved/$(basename "$(active)")"; }
 active() { [[ -s $state/pack ]] || die "no world (warren up)"; cat "$state/pack"; }
+# A challenge by its number in the list (what learners use) or its id, the directory's name (what authors use:
+# it can give the incident away, so learners never see it).
 find_challenge() {
-  local p; p=$(active)
-  [[ -f $p/$1/challenge.toml ]] || die "no challenge '$1' in pack $(basename "$p") (see: warren list)"
-  echo "$p/$1"
+  local p c; p=$(active)
+  if [[ $1 =~ ^[0-9]+$ ]]; then c=$(challenges "$p" | sed -n "${1}p")
+  elif [[ -f $p/$1/challenge.toml ]]; then c=$p/$1; fi
+  [[ -n $c ]] || die "no incident $1 in pack $(basename "$p") (see: warren list)"
+  echo "$c"
 }
-current() { [[ -s $state/current ]] || die "no challenge started (warren start <challenge>)"; cat "$state/current"; }
+current() { [[ -s $state/current ]] || die "no incident started (warren start <n>)"; cat "$state/current"; }
 field() { sed -n "s/^$2 *= *\"\(.*\)\"/\1/p" "$1/challenge.toml"; }
 # A pack's challenge directories in its order: challenge.toml's `order = <n>`, then by name.
 challenges() {
@@ -88,7 +92,7 @@ reset_world() {
 
 begin() {  # challenge dir
   local tier; tier=$(field "$1" tier)
-  [[ $tier == standard && $(tier) != standard ]] && die "$(basename "$1") needs the standard world (warren up $(basename "$(active)") standard)"
+  [[ $tier == standard && $(tier) != standard ]] && die "\"$(field "$1" title)\" needs the standard world (warren up $(basename "$(active)") standard)"
   end_incident
   reset_world
   # Quietly: what the break says would give the incident away.
@@ -126,8 +130,11 @@ case $cmd in
   reset) active >/dev/null; end_incident; reset_world ;;
   list)
     for p in $(each_pack); do
+      n=0
       challenges "$p" | while read -r c; do
-        printf '%-14s %-18s %-8s %-9s %s\n' "$(basename "$p")" "$(basename "$c")" "$(field "$c" level)" "$(field "$c" tier)" "$(field "$c" title)"
+        n=$((n + 1))
+        printf '%-14s %3s  %-8s %-9s %s%s\n' "$(basename "$p")" "$n" "$(field "$c" level)" "$(field "$c" tier)" "$(field "$c" title)" \
+          "$([[ ${1:-} == --ids ]] && echo "  ($(basename "$c"))")"
       done
     done ;;
   start)

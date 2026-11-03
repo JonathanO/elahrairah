@@ -143,18 +143,31 @@ def order(c):
     return (int(m[1]) if m else 999999, c.name)
 
 
-def game_state():
+def challenges():
+    """The pack's challenge directories in its order. Learners know each by its number (from 1) and title;
+    the directory's name, its id, is the author's and can give the incident away."""
     p = pack()
-    cs = sorted((c.parent for c in p.glob('*/challenge.toml')), key=order) if p else []
+    return sorted((c.parent for c in p.glob('*/challenge.toml')), key=order) if p else []
+
+
+def numbered(n):
+    """Challenge number n (a string from a URL), or None."""
+    cs = challenges()
+    return cs[int(n) - 1] if n.isdigit() and 1 <= int(n) <= len(cs) else None
+
+
+def game_state():
+    p, cs, done = pack(), challenges(), solved()
+    cur = Path(read('current')).name if read('current') else None
     return {
         'pack': p.name if p else None,
         'welcome': bool(p and (p / 'welcome.md').is_file()),
-        'challenges': [{'id': c.name, **{f: field(c, f) for f in ('title', 'level', 'tier')}} for c in cs],
-        'current': Path(read('current')).name if read('current') else None,
+        'challenges': [{'n': i, **{f: field(c, f) for f in ('title', 'level', 'tier')}, 'solved': done.get(c.name)}
+                       for i, c in enumerate(cs, 1)],
+        'current': next((i for i, c in enumerate(cs, 1) if c.name == cur), None),
         'incident': read('incident') or None,
         'checks': len(read('events').splitlines()),
         'resolved': ' pass' in read('events'),
-        'solved': solved(),
         'web': [{'port': int(p), 'host': h, 'title': t.replace('_', ' ')}
                 for p, h, t in (l.split(None, 2) for l in read('expose').splitlines())],
         'job': job,
@@ -162,13 +175,14 @@ def game_state():
 
 
 def markdown(path):
-    """A markdown page by its URL path: intro, welcome, postmortem/<challenge> (once solved)."""
+    """A markdown page by its URL path: intro, welcome, postmortem/<number> (once solved)."""
     if path == 'intro':
         return root / 'docs' / 'playing.md'
     if pack() and path == 'welcome':
         return pack() / 'welcome.md'
-    if path.startswith('postmortem/') and path[11:] in solved():
-        return pack() / path[11:] / 'postmortem.md'
+    c = numbered(path[11:]) if path.startswith('postmortem/') else None
+    if c and c.name in solved():
+        return c / 'postmortem.md'
     return None
 
 
@@ -358,7 +372,7 @@ class Learner(Handler):
         path = self.path.strip('/').split('/')
         if job['running']:
             return self.send({'error': 'busy: ' + job['cmd']}, code=409)
-        if path[:2] == ['api', 'start'] and len(path) == 3 and path[2] in [c['id'] for c in game_state()['challenges']]:
+        if path[:2] == ['api', 'start'] and len(path) == 3 and numbered(path[2]):
             run('start', path[2])
         elif path[:2] == ['api', 'do'] and len(path) == 3 and path[2] in ('check', 'hint', 'doctor'):
             run(path[2])

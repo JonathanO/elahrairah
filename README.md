@@ -24,7 +24,7 @@ Or from the terminal:
 
 ```
 ./warren list
-./warren start web-down  # then watch the chat; `warren chat` shows it again
+./warren start 1         # incident 1 from the list; then watch the chat (`warren chat` shows it again)
 ./warren shell           # you're on the bastion; the wiki is in /srv/wiki, your mail in `mail`
 ./warren hint
 ./warren check
