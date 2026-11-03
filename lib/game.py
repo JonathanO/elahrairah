@@ -232,6 +232,15 @@ def from_browser(text):
     return re.sub(rf'http://([A-Za-z0-9.-]+\.localhost):{serve_port}', url, text)
 
 
+# What the browser shows when the bastion can't get there: like a browser's own error page.
+UNREACHABLE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{site} can't be reached</title><style>body{{margin:0;font:15px/1.6 system-ui,sans-serif;color:#3c4043;background:#fff}}
+main{{max-width:36rem;margin:18vh auto 0;padding:0 1.5rem}} .icon{{font-size:3rem;color:#9aa0a6}} h1{{font-size:1.6rem;font-weight:500;margin:.5rem 0}}
+.why{{color:#70757a;font-size:.85rem;margin-top:2rem}}</style></head><body><main><div class="icon">&#9888;</div>
+<h1>This site can't be reached</h1><p><b>{site}</b> didn't answer on port {port}, as seen from the bastion.</p>
+<p>Is the name right? Is the host up, and is something listening?</p><p class="why">From the bastion's proxy: {why}</p></main></body></html>'''
+
+
 def tunnel(site, port):
     s = socket.create_connection(('127.0.0.1', PROXY), timeout=60)
     s.sendall(f'CONNECT {site}:{port} HTTP/1.1\r\nHost: {site}:{port}\r\n\r\n'.encode())
@@ -260,7 +269,7 @@ class Learner(Handler):
         try:
             s = tunnel(site, port)
         except OSError as e:
-            return self.send(f'<h1>Can\'t reach {site}</h1><p>From the bastion: {e}</p>', 'text/html', 502)
+            return self.send(UNREACHABLE.format(site=html.escape(site), port=port, why=html.escape(str(e))), 'text/html', 502)
         if self.headers.get('Upgrade'):  # a websocket: hand over the request, then copy both ways
             s.settimeout(None)
             req = [f'{self.command} {self.path} HTTP/1.1', *(f'{k}: {v}' for k, v in headers.items()),
