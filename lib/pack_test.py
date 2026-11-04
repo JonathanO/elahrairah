@@ -31,6 +31,14 @@ pack.unpack(c, f'{dest}/c1')
 assert sorted(os.listdir(f'{dest}/c1')) == ['break', 'chat', 'hints'] and os.access(f'{dest}/c1/break', os.X_OK)
 assert pack.read(f'{src}/demo/c1', 'chat') == '0 Sam Down?\n'  # a source pack reads the same way
 
+# From a URL too.
+import http.server, threading
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *b: None})(*a, directory=src))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+web = tempfile.mkdtemp()
+assert pack.add(f'http://127.0.0.1:{srv.server_port}/demo.warren', web) == 'demo' and os.path.isfile(f'{web}/demo/c1/secret')
+srv.shutdown()
+
 bad = os.path.join(src, 'bad.warren')
 with tarfile.open(bad, 'w:gz') as t:
     info = tarfile.TarInfo('demo/../../escape')

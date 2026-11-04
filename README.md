@@ -33,7 +33,7 @@ Or from the terminal:
 
 Packs come from `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`) and from `warren pack add`, components from the pack's `components/`, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`).
 
-Given a pack as a `.warren` file: `./warren pack add basics.warren`, then `./warren up basics`.
+Given a pack as a `.warren` file or a link to one: `./warren pack add basics.warren` (or `https://…/basics.warren`), then `./warren up basics`.
 
 If you use an AI agent, point it at the bastion, not a pack's checkout.
 

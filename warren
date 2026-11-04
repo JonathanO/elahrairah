@@ -29,7 +29,7 @@ usage: warren <command> [args]
   postmortem [n]               what happened, once you've solved it (default: the current one)
   solve                        apply the reference solution (spoiler)
   pack build <pack> [file]     write a pack as one file for learners: no solutions, the rest scrambled
-  pack add <file>              install a built pack (replacing an older copy of it)
+  pack add <file|url>          install a built pack (replacing an older copy of it)
   test <id> [--wrong]          CI: reset, break, incident shows, check fails, solve, check passes (and
                                recovered notices);
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
@@ -217,7 +217,7 @@ case $cmd in
         [[ -n $(find "$p" -name secret -path '*/*/secret' -print -quit) ]] && die "$(basename "$p") is already a built pack"
         python3 "$root/lib/pack.py" build "$p" "$out"
         echo "$out: $(basename "$p") for learners (no solutions; challenges scrambled, not encrypted)" ;;
-      add) echo "added pack $(python3 "$root/lib/pack.py" add "${2:?file}" "$added")" ;;
+      add) n=$(python3 "$root/lib/pack.py" add "${2:?file or url}" "$added") || exit 1; echo "added pack $n" ;;
       *) usage >&2; exit 1 ;;
     esac ;;
   test)

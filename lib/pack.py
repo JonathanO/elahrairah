@@ -9,10 +9,10 @@ Scrambled, not encrypted: the key is in this file. It stops a glance, a grep or 
 learner; anything warren runs on the learner's machine, they can read.
 
   pack.py build <pack dir> <file>       write a built pack
-  pack.py add <file> <packs dir>        install one: <packs dir>/<name>, replacing an older copy
+  pack.py add <file|url> <packs dir>    install one: <packs dir>/<name>, replacing an older copy
   pack.py unpack <challenge dir> <dir>  a built challenge's files, into <dir>
 """
-import hashlib, io, os, shutil, sys, tarfile
+import hashlib, io, os, shutil, sys, tarfile, tempfile, urllib.request
 
 MAGIC = b'WARREN1\n'
 SKIP = {'.git', '__pycache__', 'solution'}
@@ -88,6 +88,11 @@ def build(pack, out):
 
 
 def add(file, packs):
+    if file.startswith(('https://', 'http://')):
+        with urllib.request.urlopen(file, timeout=60) as r, tempfile.NamedTemporaryFile(suffix='.warren') as f:
+            shutil.copyfileobj(r, f)
+            f.flush()
+            return add(f.name, packs)
     with tarfile.open(file, 'r:gz') as t:
         names = {m.name.split('/')[0] for m in t.getmembers()}
         if len(names) != 1:
@@ -124,11 +129,14 @@ def read(challenge, name):
 
 if __name__ == '__main__':
     cmd, args = sys.argv[1], sys.argv[2:]
-    if cmd == 'build':
-        build(*args)
-    elif cmd == 'add':
-        print(add(*args))
-    elif cmd == 'unpack':
-        unpack(*args)
-    else:
-        sys.exit(__doc__)
+    try:
+        if cmd == 'build':
+            build(*args)
+        elif cmd == 'add':
+            print(add(*args))
+        elif cmd == 'unpack':
+            unpack(*args)
+        else:
+            sys.exit(__doc__)
+    except (OSError, ValueError, tarfile.TarError) as e:  # a bad file or link, said plainly
+        sys.exit(f'warren: {e}')
