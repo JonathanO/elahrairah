@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+# python3 lib/pack_test.py: a built pack round-trips, leaves out solutions, and refuses unsafe archives.
+import io, os, tarfile, tempfile
+import pack
+
+src = tempfile.mkdtemp()
+os.makedirs(f'{src}/demo/world')
+os.makedirs(f'{src}/demo/c1/hints')
+os.makedirs(f'{src}/demo/c1/solution')
+for path, text in {'world/hosts': 'web1 container\n', 'c1/challenge.toml': 'title = "Down"\n', 'c1/chat': '0 Sam Down?\n',
+                   'c1/break': '#!/bin/sh\necho the secret cause\n', 'c1/hints/1.md': 'Look at nginx.\n',
+                   'c1/solution/solve.sh': 'fix\n', 'c1/.notes': 'private\n'}.items():
+    open(f'{src}/demo/{path}', 'w').write(text)
+os.chmod(f'{src}/demo/c1/break', 0o755)
+
+out = os.path.join(src, 'demo.warren')
+pack.build(f'{src}/demo', out)
+with tarfile.open(out) as t:
+    names = t.getnames()
+    everything = b''.join(t.extractfile(m).read() for m in t.getmembers() if m.isfile())
+assert sorted(names) == ['demo/c1/challenge.toml', 'demo/c1/secret', 'demo/world/hosts'], names
+assert b'secret cause' not in everything and b'nginx' not in everything  # scrambled
+
+packs = tempfile.mkdtemp()
+assert pack.add(out, packs) == 'demo' and pack.add(out, packs) == 'demo'  # a second add replaces the first
+c = f'{packs}/demo/c1'
+assert pack.read(c, 'chat') == '0 Sam Down?\n' and pack.read(c, 'hints/1.md') == 'Look at nginx.\n'
+assert pack.read(c, 'solution/solve.sh') is None and pack.read(c, '.notes') is None
+dest = tempfile.mkdtemp()
+pack.unpack(c, f'{dest}/c1')
+assert sorted(os.listdir(f'{dest}/c1')) == ['break', 'chat', 'hints'] and os.access(f'{dest}/c1/break', os.X_OK)
+assert pack.read(f'{src}/demo/c1', 'chat') == '0 Sam Down?\n'  # a source pack reads the same way
+
+bad = os.path.join(src, 'bad.warren')
+with tarfile.open(bad, 'w:gz') as t:
+    info = tarfile.TarInfo('demo/../../escape')
+    t.addfile(info, io.BytesIO(b''))
+try:
+    pack.add(bad, packs)
+    raise AssertionError('an archive escaping its directory was accepted')
+except ValueError:
+    pass
+print('ok')

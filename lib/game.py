@@ -13,6 +13,7 @@ and host actions (localhost:7002), which only hosts whose component declares the
 import html, http.client, json, os, pty, re, select, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import pack as pack_files
 
 root = Path(os.environ['ELAHRAIRAH'])
 state = Path(os.environ['WARREN_STATE'])
@@ -63,12 +64,13 @@ def messages(text, shown, events, now):
 
 def current_chat():
     c, inc = read('current'), read('incident')
-    if not c or not (Path(c) / 'chat').is_file():
+    text = pack_files.read(c, 'chat') if c else None  # built packs keep it scrambled
+    if not text:
         return []
     events = [(int(t), k) for t, k in (l.split() for l in read('events').splitlines())]
     if read('recovered').isdigit():  # people noticed it's back
         events.append((int(read('recovered')), 'back'))
-    return messages((Path(c) / 'chat').read_text(), int(inc) if inc.isdigit() else None, events, time.time())
+    return messages(text, int(inc) if inc.isdigit() else None, events, time.time())
 
 
 def chat_lines():
@@ -103,7 +105,11 @@ def internet():
 
 
 def page(p):
-    return ''.join(l for l in p.read_text().splitlines(True) if not l.startswith('<!-- ELAHRAIRAH CANARY'))
+    return uncanary(p.read_text())
+
+
+def uncanary(text):
+    return ''.join(l for l in text.splitlines(True) if not l.startswith('<!-- ELAHRAIRAH CANARY'))
 
 
 def index():
@@ -175,15 +181,13 @@ def game_state():
 
 
 def markdown(path):
-    """A markdown page by its URL path: intro, welcome, postmortem/<number> (once solved)."""
-    if path == 'intro':
-        return root / 'docs' / 'playing.md'
-    if pack() and path == 'welcome':
-        return pack() / 'welcome.md'
+    """A markdown page's text by its URL path: intro, welcome, postmortem/<number> (once solved); or None."""
+    files = {'intro': root / 'docs' / 'playing.md', 'welcome': pack() / 'welcome.md' if pack() else None}
+    if files.get(path) and files[path].is_file():
+        return page(files[path])
     c = numbered(path[11:]) if path.startswith('postmortem/') else None
-    if c and c.name in solved():
-        return c / 'postmortem.md'
-    return None
+    text = pack_files.read(str(c), 'postmortem.md') if c and c.name in solved() else None
+    return uncanary(text) if text else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -360,9 +364,9 @@ class Learner(Handler):
         if path == 'api/chat':
             return self.send([{'t': t, 'who': w, 'what': m} for t, w, m in current_chat()])
         if path.startswith('md/'):
-            p = markdown(path[3:])
-            if p and p.is_file():
-                return self.send(page(p), 'text/markdown')
+            text = markdown(path[3:])
+            if text:
+                return self.send(text, 'text/markdown')
         self.send({'error': 'not found'}, code=404)
 
     def do_POST(self):

@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Built packs: a pack as one file for learners (warren pack build, warren pack add).
+
+Each challenge keeps challenge.toml readable (its title, level, tier, order); everything else (break, check, chat,
+hints, postmortem, its files) goes into one `secret` file, scrambled, and solution/ is left out: learners never need
+it. warren unpacks a challenge's secret into a private temporary directory only while it runs it.
+
+Scrambled, not encrypted: the key is in this file. It stops a glance, a grep or a careless agent, not a determined
+learner; anything warren runs on the learner's machine, they can read.
+
+  pack.py build <pack dir> <file>       write a built pack
+  pack.py add <file> <packs dir>        install one: <packs dir>/<name>, replacing an older copy
+  pack.py unpack <challenge dir> <dir>  a built challenge's files, into <dir>
+"""
+import hashlib, io, os, shutil, sys, tarfile
+
+MAGIC = b'WARREN1\n'
+SKIP = {'.git', '__pycache__', 'solution'}
+
+
+def stream(nonce, n):
+    blocks = (hashlib.sha256(b'elahrairah pack' + nonce + i.to_bytes(8, 'big')).digest() for i in range((n + 31) // 32))
+    return b''.join(blocks)[:n]
+
+
+def scramble(data):
+    nonce = os.urandom(16)
+    return MAGIC + nonce + xor(data, stream(nonce, len(data)))
+
+
+def unscramble(blob):
+    if not blob.startswith(MAGIC):
+        raise ValueError('not a built challenge')
+    nonce, data = blob[len(MAGIC):len(MAGIC) + 16], blob[len(MAGIC) + 16:]
+    return xor(data, stream(nonce, len(data)))
+
+
+def xor(a, b):
+    return (int.from_bytes(a, 'big') ^ int.from_bytes(b, 'big')).to_bytes(len(a), 'big') if a else b''
+
+
+def skipped(name):
+    return name in SKIP or name.startswith('.')
+
+
+def tar_dir(src, arcname, exclude=()):
+    """A gzipped tar of src's files as bytes, without what learners don't get."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:gz', dereference=True) as t:
+        for d, dirs, files in os.walk(src):
+            dirs[:] = sorted(x for x in dirs if not skipped(x))
+            for f in sorted(files):
+                p = os.path.join(d, f)
+                rel = os.path.relpath(p, src)
+                if not skipped(f) and rel not in exclude:
+                    t.add(p, os.path.join(arcname, rel) if arcname else rel)
+    return buf.getvalue()
+
+
+def safe_extract(t, dest):
+    """Extract a tar, refusing anything that would land outside dest (absolute paths, .., links)."""
+    root = os.path.realpath(dest)
+    for m in t.getmembers():
+        target = os.path.realpath(os.path.join(dest, m.name))
+        if not (m.isfile() or m.isdir()) or os.path.commonpath([root, target]) != root:
+            raise ValueError(f'unsafe entry in pack: {m.name}')
+    t.extractall(dest)
+
+
+def build(pack, out):
+    pack = os.path.abspath(pack)
+    name = os.path.basename(pack)
+    with tarfile.open(out, 'w:gz', dereference=True) as t:
+        for d, dirs, files in os.walk(pack):
+            dirs[:] = sorted(x for x in dirs if not skipped(x))
+            rel = os.path.relpath(d, pack)
+            if 'challenge.toml' in files:  # a challenge: its card in the clear, the rest scrambled
+                t.add(os.path.join(d, 'challenge.toml'), os.path.join(name, rel, 'challenge.toml'))
+                blob = scramble(tar_dir(d, '', exclude={'challenge.toml'}))
+                info = tarfile.TarInfo(os.path.join(name, rel, 'secret'))
+                info.size, info.mode = len(blob), 0o644
+                t.addfile(info, io.BytesIO(blob))
+                dirs[:] = []
+                continue
+            for f in sorted(files):
+                if not skipped(f):
+                    t.add(os.path.join(d, f), os.path.normpath(os.path.join(name, rel, f)))
+
+
+def add(file, packs):
+    with tarfile.open(file, 'r:gz') as t:
+        names = {m.name.split('/')[0] for m in t.getmembers()}
+        if len(names) != 1:
+            raise ValueError('a built pack holds one pack')
+        name = names.pop()
+        os.makedirs(packs, exist_ok=True)
+        tmp = os.path.join(packs, f'.{name}.new')
+        shutil.rmtree(tmp, ignore_errors=True)
+        safe_extract(t, tmp)
+    shutil.rmtree(os.path.join(packs, name), ignore_errors=True)
+    os.rename(os.path.join(tmp, name), os.path.join(packs, name))
+    os.rmdir(tmp)
+    return name
+
+
+def unpack(challenge, dest):
+    data = unscramble(open(os.path.join(challenge, 'secret'), 'rb').read())
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as t:
+        safe_extract(t, dest)
+
+
+def read(challenge, name):
+    """The text of one of a challenge's files, built or not; None if it has none."""
+    secret = os.path.join(challenge, 'secret')
+    if not os.path.isfile(secret):
+        p = os.path.join(challenge, name)
+        return open(p).read() if os.path.isfile(p) else None
+    with tarfile.open(fileobj=io.BytesIO(unscramble(open(secret, 'rb').read())), mode='r:gz') as t:
+        try:
+            return t.extractfile(name).read().decode()
+        except KeyError:
+            return None
+
+
+if __name__ == '__main__':
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == 'build':
+        build(*args)
+    elif cmd == 'add':
+        print(add(*args))
+    elif cmd == 'unpack':
+        unpack(*args)
+    else:
+        sys.exit(__doc__)

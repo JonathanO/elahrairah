@@ -7,7 +7,8 @@ mkdir -p "$state"
 export ELAHRAIRAH=$root WARREN_TOOLS=$root/tools WARREN_STATE=$state INCUS_PROJECT=warren PATH=$HOME/.local/bin:$PATH
 [[ -z ${ELAHRAIRAH_LIBRARY:-} && -d $root/../elahrairah-library ]] && ELAHRAIRAH_LIBRARY=$(cd "$root/../elahrairah-library" && pwd)
 export ELAHRAIRAH_LIBRARY=${ELAHRAIRAH_LIBRARY:-}
-packs=${ELAHRAIRAH_PACKS:-$root/../elahrairah-examples}
+added=${XDG_DATA_HOME:-$HOME/.local/share}/elahrairah/packs  # built packs, from warren pack add
+packs=${ELAHRAIRAH_PACKS:-$root/../elahrairah-examples}:$added
 
 usage() {
   cat <<'EOF'
@@ -27,16 +28,29 @@ usage: warren <command> [args]
                                a pass resolves the incident
   postmortem [n]               what happened, once you've solved it (default: the current one)
   solve                        apply the reference solution (spoiler)
+  pack build <pack> [file]     write a pack as one file for learners: no solutions, the rest scrambled
+  pack add <file>              install a built pack (replacing an older copy of it)
   test <id> [--wrong]          CI: reset, break, incident shows, check fails, solve, check passes (and
                                recovered notices);
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
 
-Packs come from $ELAHRAIRAH_PACKS (colon-separated; default ../elahrairah-examples),
+Packs come from $ELAHRAIRAH_PACKS (colon-separated; default ../elahrairah-examples) and warren pack add,
 components from the pack's components/, then $ELAHRAIRAH_LIBRARY (default ../elahrairah-library).
 EOF
 }
 
 die() { echo "warren: $*" >&2; exit 1; }
+# A challenge's files: its directory, or in a built pack (warren pack build) its scrambled secret, unpacked into
+# this process's private temporary directory and removed when it exits.
+tmp=${TMPDIR:-/tmp}/warren-$$
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 143' TERM
+files() {
+  [[ -f $1/secret ]] || { echo "$1"; return; }
+  local d; d=$tmp/$(basename "$1")
+  [[ -d $d ]] || { mkdir -p -m 700 "$tmp" && python3 "$root/lib/pack.py" unpack "$1" "$d"; } || die "can't unpack \"$(field "$1" title)\""
+  echo "$d"
+}
 # A pack is a directory with a world/; a repo of packs holds several.
 each_pack() { local IFS=: p q; for p in $packs; do for q in "$p" "$p"/*; do [[ -d $q/world ]] && (cd "$q" && pwd); done; done; return 0; }
 find_pack() {  # name or path; empty: the only pack
@@ -96,17 +110,17 @@ begin() {  # challenge dir
   end_incident
   reset_world
   # Quietly: what the break says would give the incident away.
-  (cd "$1" && world ./break) > "$state/break.log" 2>&1 || die "the incident didn't start (see $state/break.log)"
+  (cd "$(files "$1")" && world ./break) > "$state/break.log" 2>&1 || die "the incident didn't start (see $state/break.log)"
   echo "$1" > "$state/current"
 }
 
-check() { (cd "$1" && world ./check); }
+check() { (cd "$(files "$1")" && world ./check); }
 # Where failure is expected (or nobody needs the whole report): a check may stop at its first failed probe.
-check_fails() { ! (cd "$1" && WARREN_FAIL_FAST=1 world ./check); }
+check_fails() { ! (cd "$(files "$1")" && WARREN_FAIL_FAST=1 world ./check); }
 # Optional: blocks until the incident shows (what the chat is about); non-zero if it never does.
-trigger() { [[ ! -x $1/trigger ]] || (cd "$1" && world ./trigger); }
+trigger() { local d; d=$(files "$1"); [[ ! -x $d/trigger ]] || (cd "$d" && world ./trigger); }
 # Optional: blocks until users would see it working again (the chat's `back` lines); non-zero without one.
-recovered() { [[ -x $1/recovered ]] && (cd "$1" && world ./recovered); }
+recovered() { local d; d=$(files "$1"); [[ -x $d/recovered ]] && (cd "$d" && world ./recovered); }
 
 cmd=${1:-help}; shift || true
 case $cmd in
@@ -172,9 +186,10 @@ case $cmd in
   hint)
     c=$(current); resolved && die "this incident is resolved (warren postmortem)"
     n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))
-    [[ -f $c/hints/$n.md ]] || die "no more hints"
+    d=$(files "$c")
+    [[ -f $d/hints/$n.md ]] || die "no more hints"
     echo "$n" > "$state/hints"
-    show "$c/hints/$n.md" ;;
+    show "$d/hints/$n.md" ;;
   check)
     c=$(current); resolved && die "this incident is resolved (warren postmortem; warren start for another)"
     if [[ ${1:-} == --full ]]; then check "$c" && r=pass || r=fail
@@ -189,11 +204,25 @@ case $cmd in
   postmortem)
     if [[ -n ${1:-} ]]; then c=$(find_challenge "$1"); else c=$(current); fi
     grep -qs "^$(basename "$c") " "$(solved_file)" || die "not until you've solved it"
-    [[ -f $c/postmortem.md ]] || die "this incident has no postmortem"
-    show "$c/postmortem.md" ;;
-  solve) c=$(current); (cd "$c" && world ./solution/solve.sh) ;;
+    d=$(files "$c")
+    [[ -f $d/postmortem.md ]] || die "this incident has no postmortem"
+    show "$d/postmortem.md" ;;
+  solve)
+    c=$(current); [[ -f $c/secret ]] && die "a built pack has no solutions"
+    (cd "$c" && world ./solution/solve.sh) ;;
+  pack)
+    case ${1:-} in
+      build)
+        p=$(find_pack "${2:?pack}"); out=${3:-$(basename "$p").warren}
+        [[ -n $(find "$p" -name secret -path '*/*/secret' -print -quit) ]] && die "$(basename "$p") is already a built pack"
+        python3 "$root/lib/pack.py" build "$p" "$out"
+        echo "$out: $(basename "$p") for learners (no solutions; challenges scrambled, not encrypted)" ;;
+      add) echo "added pack $(python3 "$root/lib/pack.py" add "${2:?file}" "$added")" ;;
+      *) usage >&2; exit 1 ;;
+    esac ;;
   test)
     c=$(find_challenge "${1:?challenge}")
+    [[ -f $c/secret ]] && die "a built pack has no solutions to test with: test its source"
     incident() {
       begin "$c"
       [[ ${1:-} == quick ]] && return 0  # the first run proved the incident shows
