@@ -76,7 +76,7 @@ active() { [[ -s $state/pack ]] || die "no world (warren up)"; cat "$state/pack"
 # A challenge by its number in the list (what learners use) or its id, the directory's name (what authors use:
 # it can give the incident away, so learners never see it).
 find_challenge() {
-  local p c; p=$(active)
+  local p c=; p=$(active)
   if [[ $1 =~ ^[0-9]+$ ]]; then c=$(challenges "$p" | sed -n "${1}p")
   elif [[ -f $p/$1/challenge.toml ]]; then c=$p/$1; fi
   [[ -n $c ]] || die "no incident $1 in pack $(basename "$p") (see: warren list)"
