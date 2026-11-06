@@ -15,15 +15,16 @@ Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 
 ### On a Mac
 
-Untested so far. Colima runs Incus in a Linux VM; warren runs in that VM, and your browser on the Mac reaches `warren serve` through the VM's forwarded ports. VMs inside it need Apple silicon M3 or later and macOS 15 or later; on older Macs only worlds made of containers run.
+Colima runs Incus in a Linux VM. warren runs in that VM (macOS's own bash is too old), and your browser on the Mac reaches `warren serve` through ports Lima forwards from the VM to the Mac's localhost. VMs inside it need Apple silicon M3 or later and macOS 15 or later; on older Macs only worlds made of containers run. Tried so far on an M5 Pro with basics.
 
 ```
 brew install colima
-colima start --runtime incus --vm-type vz --nested-virtualization --cpu 6 --memory 16 --disk 150
-colima ssh             # a shell in the VM; your home directory is mounted there
+colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150
 ```
 
-Then, in the VM, clone this repo next to elahrairah-examples and elahrairah-library, and carry on below.
+`--network-address=false` matters: for Incus, Colima otherwise gives the VM its own address and turns off all port forwarding, so `localhost:7000` is refused on the Mac. It can't be turned off on an existing VM: `colima delete` and start again.
+
+Clone this repo, elahrairah-examples and elahrairah-library side by side in your home directory on the Mac (the VM sees it at the same path), then `colima ssh`, `cd` to the clone and carry on below. Run `warren serve` in one `colima ssh` terminal and play in another.
 
 ## Use
 
