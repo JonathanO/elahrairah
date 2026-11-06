@@ -5,6 +5,10 @@ set -eEu
 exec </dev/null  # incus reads stdin and can hang without a terminal
 lib=$(cd "$(dirname "$0")" && pwd)
 . "$lib/hosts.sh"
+for h in "${hosts[@]}"; do
+  [[ ${type[$h]} == vm ]] && ! incus info | grep -q '^ *driver:.*qemu' &&
+    { echo "this world has VMs ($h), and Incus can't run VMs here: see warren doctor" >&2; exit 1; }
+done
 # The details go to up.log; the terminal gets a line per step, and the log's end if one fails.
 log=$WARREN_STATE/up.log
 exec 3>&1 >"$log" 2>&1

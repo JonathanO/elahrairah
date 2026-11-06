@@ -2,7 +2,7 @@
 
 A framework for break-fix incidents for platform engineers. Each incident runs in a real world on your machine (Incus VMs and containers, optionally Kubernetes on them): colleagues tell you in chat that something's broken, and you get a bastion and a live system to fix. `warren check` grades the live world.
 
-Early days: a shell runner, Linux (or WSL) only.
+Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 
 - [elahrairah-library](../elahrairah-library): reusable components for worlds (the Efrafa log box, more to come).
 - [elahrairah-examples](../elahrairah-examples): simple scenarios to start from.
@@ -10,7 +10,20 @@ Early days: a shell runner, Linux (or WSL) only.
 ## Needs
 
 - Incus, with your user in `incus-admin`. On WSL: `nestedVirtualization=true`, systemd, the Zabbly packages. A storage pool with room for the pack's world.
+- On a Mac: Incus in a Linux VM, with warren run inside it (see below).
 - For Kubernetes scenarios: room for the nodes (VMs, 1–1.5 GiB each) and whatever the pack's cluster setup needs on your machine (often `kubectl`).
+
+### On a Mac
+
+Untested so far. Colima runs Incus in a Linux VM; warren runs in that VM, and your browser on the Mac reaches `warren serve` through the VM's forwarded ports. VMs inside it need Apple silicon M3 or later and macOS 15 or later; on older Macs only worlds made of containers run.
+
+```
+brew install colima
+colima start --runtime incus --vm-type vz --nested-virtualization --cpu 6 --memory 16 --disk 150
+colima ssh             # a shell in the VM; your home directory is mounted there
+```
+
+Then, in the VM, clone this repo next to elahrairah-examples and elahrairah-library, and carry on below.
 
 ## Use
 

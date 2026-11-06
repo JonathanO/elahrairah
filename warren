@@ -175,6 +175,8 @@ case $cmd in
     if command -v incus >/dev/null; then
       if incus project list >/dev/null 2>&1 </dev/null; then echo "ok        incus access"
       else echo "missing   incus access: add yourself to the incus-admin group, then log in again"; ok=1; fi
+      if incus info 2>/dev/null </dev/null | grep -q '^ *driver:.*qemu'; then echo "ok        incus VMs"
+      else echo "optional  incus VMs: Incus can't run VMs here (no KVM), so worlds with vm hosts won't start; on a Mac, see the README"; fi
     fi
     have kubectl optional "for packs whose cluster setup runs it: https://kubernetes.io/docs/tasks/tools/"
     exit $ok ;;
