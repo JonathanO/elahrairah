@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Built packs: a pack as one file for learners (warren pack build, warren pack add).
 
-Each challenge keeps challenge.toml readable (its title, level, tier, order); everything else (break, check, chat,
+The library components its world uses go in too, as the pack's own components/, so a learner needs only
+the framework. Each challenge keeps challenge.toml readable (its title, level, tier, order); everything else (break, check, chat,
 hints, postmortem, its files) goes into one `secret` file, scrambled, and solution/ is left out: learners never need
 it. warren unpacks a challenge's secret into a private temporary directory only while it runs it.
 
 Scrambled, not encrypted: the key is in this file. It stops a glance, a grep or a careless agent, not a determined
 learner; anything warren runs on the learner's machine, they can read.
 
-  pack.py build <pack dir> <file>       write a built pack
+  pack.py build <pack dir> <file> [<framework components> <library components>]   write a built pack
   pack.py add <file|url> <packs dir>    install one: <packs dir>/<name>, replacing an older copy
   pack.py unpack <challenge dir> <dir>  a built challenge's files, into <dir>
 """
-import hashlib, io, os, shutil, sys, tarfile, tempfile, urllib.request
+import hashlib, io, os, re, shutil, sys, tarfile, tempfile, urllib.request
 
 MAGIC = b'WARREN1\n'
 SKIP = {'.git', '__pycache__', 'solution'}
@@ -43,18 +44,31 @@ def skipped(name):
     return name in SKIP or name.startswith('.')
 
 
+def add_tree(t, src, arcname, exclude=()):
+    """Add src's files to tar t under arcname, without what learners don't get."""
+    for d, dirs, files in os.walk(src):
+        dirs[:] = sorted(x for x in dirs if not skipped(x))
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            rel = os.path.relpath(p, src)
+            if not skipped(f) and rel not in exclude:
+                t.add(p, os.path.join(arcname, rel) if arcname else rel)
+
+
 def tar_dir(src, arcname, exclude=()):
     """A gzipped tar of src's files as bytes, without what learners don't get."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz', dereference=True) as t:
-        for d, dirs, files in os.walk(src):
-            dirs[:] = sorted(x for x in dirs if not skipped(x))
-            for f in sorted(files):
-                p = os.path.join(d, f)
-                rel = os.path.relpath(p, src)
-                if not skipped(f) and rel not in exclude:
-                    t.add(p, os.path.join(arcname, rel) if arcname else rel)
+        add_tree(t, src, arcname, exclude)
     return buf.getvalue()
+
+
+def components(pack):
+    """The components a pack's world names (component=<name> in world/hosts)."""
+    hosts = os.path.join(pack, 'world', 'hosts')
+    if not os.path.isfile(hosts):
+        return set()
+    return {c for line in open(hosts) for c in re.findall(r'\bcomponent=(\S+)', line.split('#')[0])}
 
 
 def safe_extract(t, dest):
@@ -67,10 +81,21 @@ def safe_extract(t, dest):
     t.extractall(dest)
 
 
-def build(pack, out):
+def build(pack, out, framework=None, library=None):
+    """framework, library: their components/ directories. Components found in neither the pack nor the
+    framework are copied in from the library."""
     pack = os.path.abspath(pack)
     name = os.path.basename(pack)
+    bundle = []
+    for c in sorted(components(pack)):
+        if any(d and os.path.isdir(os.path.join(d, c)) for d in (os.path.join(pack, 'components'), framework)):
+            continue
+        if not (library and os.path.isdir(os.path.join(library, c))):
+            raise ValueError(f'unknown component: {c}')
+        bundle.append(c)
     with tarfile.open(out, 'w:gz', dereference=True) as t:
+        for c in bundle:
+            add_tree(t, os.path.join(library, c), os.path.join(name, 'components', c))
         for d, dirs, files in os.walk(pack):
             dirs[:] = sorted(x for x in dirs if not skipped(x))
             rel = os.path.relpath(d, pack)

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # elahrairah runner. See `warren help`.
+(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) ||
+  { echo "warren: needs bash 4.4 or later (this is $BASH_VERSION); on a Mac, run it in the Linux VM: colima ssh" >&2; exit 1; }
 set -eu
 root=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/elahrairah
@@ -28,14 +30,16 @@ usage: warren <command> [args]
                                a pass resolves the incident
   postmortem [n]               what happened, once you've solved it (default: the current one)
   solve                        apply the reference solution (spoiler)
-  pack build <pack> [file]     write a pack as one file for learners: no solutions, the rest scrambled
+  pack build <pack> [file]     write a pack as one file for learners, with the library components it
+                               uses: no solutions, the rest scrambled
   pack add <file|url>          install a built pack (replacing an older copy of it)
   test <id> [--wrong]          CI: reset, break, incident shows, check fails, solve, check passes (and
                                recovered notices);
                                --wrong: also each known wrong fix (solution/wrong/*.sh) must fail
 
 Packs come from $ELAHRAIRAH_PACKS (colon-separated; default ../elahrairah-examples) and warren pack add,
-components from the pack's components/, then $ELAHRAIRAH_LIBRARY (default ../elahrairah-library).
+components from the pack's components/, the framework's, then $ELAHRAIRAH_LIBRARY (default
+../elahrairah-library).
 EOF
 }
 
@@ -217,7 +221,7 @@ case $cmd in
       build)
         p=$(find_pack "${2:?pack}"); out=${3:-$(basename "$p").warren}
         [[ -n $(find "$p" -name secret -path '*/*/secret' -print -quit) ]] && die "$(basename "$p") is already a built pack"
-        python3 "$root/lib/pack.py" build "$p" "$out"
+        python3 "$root/lib/pack.py" build "$p" "$out" "$root/components" "${ELAHRAIRAH_LIBRARY:+$ELAHRAIRAH_LIBRARY/components}" || exit 1
         echo "$out: $(basename "$p") for learners (no solutions; challenges scrambled, not encrypted)" ;;
       add) n=$(python3 "$root/lib/pack.py" add "${2:?file or url}" "$added") || exit 1; echo "added pack $n" ;;
       *) usage >&2; exit 1 ;;

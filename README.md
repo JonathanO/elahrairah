@@ -44,7 +44,7 @@ Or from the terminal:
 ./warren down
 ```
 
-Packs come from `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`) and from `warren pack add`, components from the pack's `components/`, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`).
+Packs come from `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`) and from `warren pack add`, components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). A built pack carries its library components, so it needs neither checkout.
 
 Given a pack as a `.warren` file or a link to one: `./warren pack add basics.warren` (or `https://…/basics.warren`), then `./warren up basics`.
 
@@ -54,7 +54,7 @@ If you use an AI agent, point it at the bastion, not a pack's checkout.
 
 See `docs/design.md` for the world and challenge formats. `./warren test <id>` proves the check fails on the broken world and passes after the reference fix.
 
-To hand a pack to learners, `./warren pack build <pack>` writes it as one `.warren` file: the world and each incident's title in the clear, everything else about an incident (break, check, chat, hints, postmortem) scrambled, and no solutions. Scrambled, not encrypted: it keeps answers out of sight and out of a grep or an agent's reach, but a determined learner can still read anything `warren` runs on their machine.
+To hand a pack to learners, `./warren pack build <pack>` writes it as one `.warren` file, with the library components its world uses, so learners need only elahrairah: the world and each incident's title in the clear, everything else about an incident (break, check, chat, hints, postmortem) scrambled, and no solutions. Scrambled, not encrypted: it keeps answers out of sight and out of a grep or an agent's reach, but a determined learner can still read anything `warren` runs on their machine.
 
 ## Licence
 

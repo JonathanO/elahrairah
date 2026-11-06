@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# python3 lib/pack_test.py: a built pack round-trips, leaves out solutions, and refuses unsafe archives.
+# python3 lib/pack_test.py: a built pack round-trips, leaves out solutions, bundles library components, and
+# refuses unsafe archives.
 import io, os, tarfile, tempfile
 import pack
 
@@ -38,6 +39,24 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 web = tempfile.mkdtemp()
 assert pack.add(f'http://127.0.0.1:{srv.server_port}/demo.warren', web) == 'demo' and os.path.isfile(f'{web}/demo/c1/secret')
 srv.shutdown()
+
+# Library components the world uses are bundled; the pack's own and the framework's aren't.
+lib, fw = tempfile.mkdtemp(), tempfile.mkdtemp()
+for d, c in ((lib, 'logbox'), (lib, 'mine'), (fw, 'bastion'), (f'{src}/demo/components', 'mine')):
+    os.makedirs(f'{d}/{c}/__pycache__')
+    open(f'{d}/{c}/install.sh', 'w').write(f'echo {d}\n')
+open(f'{src}/demo/world/hosts', 'w').write('web1 container\nlogs container component=logbox  # component=nope\n'
+                                           'b container component=bastion\nm container component=mine\n')
+pack.build(f'{src}/demo', out, fw, lib)
+with tarfile.open(out) as t:
+    names = t.getnames()
+assert [n for n in names if '/components/' in n] == ['demo/components/logbox/install.sh', 'demo/components/mine/install.sh'], names
+open(f'{src}/demo/world/hosts', 'a').write('x container component=nope\n')
+try:
+    pack.build(f'{src}/demo', out, fw, lib)
+    raise AssertionError('an unknown component was accepted')
+except ValueError:
+    pass
 
 bad = os.path.join(src, 'bad.warren')
 with tarfile.open(bad, 'w:gz') as t:
