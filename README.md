@@ -53,7 +53,7 @@ If you use an AI agent, point it at the bastion, not a pack's checkout.
 
 ## Writing scenarios
 
-See `docs/design.md` for the world and challenge formats. `./warren test <id>` proves the check fails on the broken world and passes after the reference fix.
+`docs/authoring.md` walks through writing a pack, from the world to a tested incident, and what makes one worth playing; `docs/design.md` is the reference for the world and challenge formats. `./warren test <id>` proves the check fails on the broken world and passes after the reference fix.
 
 To hand a pack to learners, `./warren pack build <pack>` writes it as one `.warren` file, with the library components its world uses, so learners need only elahrairah: the world and each incident's title in the clear, everything else about an incident (break, check, chat, hints, postmortem) scrambled, and no solutions. Scrambled, not encrypted: it keeps answers out of sight and out of a grep or an agent's reach, but a determined learner can still read anything `warren` runs on their machine.
 
