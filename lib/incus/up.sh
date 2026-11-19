@@ -85,6 +85,11 @@ for h in "${hosts[@]}"; do
     if [[ -f $(component_dir "$c")/actions ]]; then
       incus config device add "$h" host-actions proxy bind=instance listen=tcp:127.0.0.81:7002 connect=tcp:127.0.0.1:7002 -q
       incus exec "$h" -- sh -c 'echo "127.0.0.81 host-actions" >> /etc/hosts'
+      # Its own token, for the actions that act as this host (chat, settings), and what the component declares.
+      mkdir -p "$WARREN_STATE/actions"
+      tok=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+      { echo "$tok"; grep -v '^#' "$(component_dir "$c")/actions"; } > "$WARREN_STATE/actions/$h"
+      echo "$tok" | incus exec "$h" -- sh -c 'umask 077; cat > /etc/host-actions.token'
     fi
   fi
   if [[ -f $WARREN_WORLD/provision.sh ]]; then

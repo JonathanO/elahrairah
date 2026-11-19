@@ -3,7 +3,9 @@
 
 State is files in $WARREN_STATE, written by `warren`: pack, current (the challenge directory),
 incident (when it showed, epoch seconds, or "failed"), events ("<epoch> pass|fail" per check),
-vendor/ (the world's components' manuals).
+vendor/ (the world's components' manuals), actions/<host> (a component's host actions token, then what its
+`actions` file declares). Written here: posts (what the world has said in the chat, a JSON object a line),
+settings/<host>.json (what a component keeps across resets).
 
 `warren serve` listens three times: the learner's web page (localhost:7000, and the world's web sites as
 <name>.localhost:7000, through the bastion); the world's side
@@ -62,19 +64,69 @@ def messages(text, shown, events, now):
     return sorted(m for m in out if m[0] <= now)
 
 
+def posts():
+    """What the world has said in the chat since the last reset (host actions, POST /chat): [(epoch, who, what)]."""
+    out = []
+    for l in read('posts').splitlines():
+        try:
+            p = json.loads(l)
+            out.append((p['t'], p['who'], p['what']))
+        except (ValueError, KeyError):
+            pass
+    return out
+
+
 def current_chat():
+    """[(epoch, who, what, alert)], oldest first: the incident's people, and the world's alerts (also while exploring)."""
     c, inc = read('current'), read('incident')
     text = pack_files.read(c, 'chat') if c else None  # built packs keep it scrambled
-    if not text:
-        return []
-    events = [(int(t), k) for t, k in (l.split() for l in read('events').splitlines())]
-    if read('recovered').isdigit():  # people noticed it's back
-        events.append((int(read('recovered')), 'back'))
-    return messages(text, int(inc) if inc.isdigit() else None, events, time.time())
+    said = []
+    if text:
+        events = [(int(t), k) for t, k in (l.split() for l in read('events').splitlines())]
+        if read('recovered').isdigit():  # people noticed it's back
+            events.append((int(read('recovered')), 'back'))
+        said = messages(text, int(inc) if inc.isdigit() else None, events, time.time())
+    return sorted([(*m, False) for m in said] + [(*p, True) for p in posts()], key=lambda m: m[0])
 
 
 def chat_lines():
-    return [f'{time.strftime("%H:%M", time.localtime(t))} {who}: {what}' for t, who, what in current_chat()]
+    return [f'{time.strftime("%H:%M", time.localtime(t))} {"[alert] " if alert else ""}{who}: {what}'
+            for t, who, what, alert in current_chat()]
+
+
+POST_RATE, POST_LEN, SETTINGS_MAX = 6, 300, 64 * 1024
+
+
+def post(host, who, what, now):
+    """The world says something in the chat: None, or why not (a string)."""
+    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,24}', who or ''):
+        return 'who: one word, at most 24 letters, digits, _ . -'
+    what = (what or '').strip()
+    if not what or '\n' in what or len(what) > POST_LEN:
+        return f'what: one line, at most {POST_LEN} characters'
+    recent = 0
+    for l in read('posts').splitlines():
+        try:
+            p = json.loads(l)
+        except ValueError:
+            continue
+        recent += p.get('host') == host and p.get('t', 0) > now - 60
+    if recent >= POST_RATE:
+        return f'too many: at most {POST_RATE} a minute'
+    with open(state / 'posts', 'a') as f:
+        f.write(json.dumps({'t': int(now), 'host': host, 'who': who, 'what': what}) + '\n')
+    return None
+
+
+def caller(token):
+    """(host, what its `actions` file declares) for a host actions token (warren up gives each host its own), or None."""
+    if not token:
+        return None
+    for f in (state / 'actions').glob('*'):
+        tok, *declared = f.read_text().split()
+        if tok == token:
+            return f.name, set(declared)
+    return None
 
 
 def chat(follow):
@@ -362,7 +414,7 @@ class Learner(Handler):
         if path == 'api/state':
             return self.send(game_state())
         if path == 'api/chat':
-            return self.send([{'t': t, 'who': w, 'what': m} for t, w, m in current_chat()])
+            return self.send([{'t': t, 'who': w, 'what': m, 'alert': a} for t, w, m, a in current_chat()])
         if path.startswith('md/'):
             text = markdown(path[3:])
             if text:
@@ -482,6 +534,13 @@ class Actions(Handler):
       GET  /control-plane/<host>           a Kubernetes control plane (component=k8s): version, each component's flags
       GET  /control-plane/<host>/logs/<c>  the last 500 lines of one component's log
 
+    With the host's token (Authorization: Bearer, in /etc/host-actions.token), and only if its component's
+    `actions` file declares it:
+
+      POST /chat                           {"who": "...", "what": "..."}: says it in the chat, marked as an alert
+      GET  /settings                       this host's settings, kept across resets ({} at first)
+      PUT  /settings                       replace them: a JSON object, at most 64 KB
+
     Powering a host off powers off what it feeds, and so on down; powering it on brings back what that
     turned off.
     """
@@ -493,7 +552,44 @@ class Actions(Handler):
             return None
         return path
 
+    def me(self, needs):
+        """The calling host, if its token is good and its component declares `needs`; else answers and None."""
+        auth = self.headers.get('Authorization', '')
+        who = caller(auth[7:].strip() if auth.startswith('Bearer ') else '') if self.local() else None
+        if not who or needs not in who[1]:
+            self.send({'error': f'needs a host actions token for a component that declares {needs}'}, code=403)
+            return None
+        return who[0]
+
+    def body(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        return self.rfile.read(n) if 0 < n <= SETTINGS_MAX else None
+
+    def do_PUT(self):
+        if self.path != '/settings':
+            return self.send('not found\n', 'text/plain', 404)
+        h = self.me('settings')
+        if not h:
+            return
+        try:
+            data = json.loads(self.body() or b'')
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return self.send({'error': 'a JSON object, at most 64 KB'}, code=400)
+        (state / 'settings').mkdir(exist_ok=True)
+        tmp = state / 'settings' / f'.{h}.json'
+        tmp.write_text(json.dumps(data))
+        tmp.replace(state / 'settings' / f'{h}.json')
+        self.send({'ok': True})
+
     def do_GET(self):
+        if self.path == '/settings':
+            h = self.me('settings')
+            if h:
+                f = state / 'settings' / f'{h}.json'
+                self.send(json.loads(f.read_text()) if f.is_file() else {})
+            return
         if self.local() and self.path == '/instances':
             return self.send(instances())
         path = self.target('power')
@@ -542,7 +638,17 @@ class Actions(Handler):
             os.close(master)
         self.close_connection = True
 
-    def do_POST(self):  # /power/<host>/off|on|cycle, /feeds/<host>
+    def do_POST(self):  # /power/<host>/off|on|cycle, /feeds/<host>, /chat
+        if self.path == '/chat':
+            h = self.me('chat')
+            if not h:
+                return
+            try:
+                msg = json.loads(self.body() or b'')
+                err = post(h, msg.get('who'), msg.get('what'), time.time()) if isinstance(msg, dict) else 'a JSON object'
+            except ValueError:
+                err = 'a JSON object'
+            return self.send({'error': err} if err else {'ok': True}, code=429 if err and err.startswith('too many') else 400 if err else 200)
         path = self.target('feeds')
         if path and len(path) == 2:
             body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()

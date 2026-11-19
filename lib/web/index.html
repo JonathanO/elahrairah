@@ -21,6 +21,8 @@
   #chat { flex: 1; overflow-y: auto; font-size: .95rem; }
   #chat p { margin: 0 0 .6rem; }
   #chat time { color: var(--muted); font-size: .8rem; margin-right: .4rem; }
+  #chat p.alert { border-left: 3px solid #c8742c; padding-left: .5rem; }
+  #chat .tag { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: #c8742c; margin-right: .3rem; }
   .muted { color: var(--muted); }
   a { color: var(--accent); }
   button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); cursor: pointer; }
@@ -129,7 +131,8 @@ async function refresh() {
   }
   for (const b of document.querySelectorAll('main button')) b.disabled = j.running;
   const msgs = await (await fetch('api/chat')).json();
-  const chat = msgs.map(m => `<p><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time><b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
+  const chat = msgs.map(m => `<p${m.alert ? ' class="alert"' : ''}><time>${new Date(m.t * 1000).toTimeString().slice(0, 5)}</time>` +
+    `${m.alert ? '<span class="tag">alert</span>' : ''}<b>${esc(m.who)}</b> ${md(m.what, true)}</p>`).join('')
     || '<p class="muted">Quiet. Nothing\'s wrong yet.</p>';
   if (chatHtml !== chat) { chatHtml = $('chat').innerHTML = chat; world($('chat')); $('chat').scrollTop = 1e9; }
 }

@@ -154,7 +154,8 @@ pass    Sam    It's back! Thanks.
 
 - `when` is a time after the incident shows (when `trigger` returns, or straight after `break` without one). `fail` lines answer each failed `warren check` in order (the last repeats); `pass` answers a passing one; `back` is said when `recovered` returns. After `back` or `pass`, the timed lines stop.
 - `who` is one word; `what` is a line of markdown: it can link to the internet, or name a wiki page.
-- The chat is derived from the challenge's `chat`, when the incident showed and the check results, so the game server keeps no state of its own.
+- The world can post too: a component's alerts (host actions, `chat`), marked as such, in with the people.
+- The chat is derived from the challenge's `chat`, when the incident showed, the check results and the world's posts, all files in the state directory, so the game server keeps nothing in memory.
 - Read it on the web page, with `warren chat` on the host, with `chat` on the bastion, or over MCP. The learner can't post yet: with NPC colleagues (see LLMs) they will.
 
 ### MCP for agents
@@ -168,6 +169,11 @@ In-world web services (the wiki, a status page) are library components on the wo
 ### Host actions
 
 Some components act on the world from outside it, as real hardware or a cloud provider would: a PDU's outlets cut a host's power, a cloud console stops an instance or shows its serial console. Nothing in the world can reach Incus, so a component that lists them in `actions` gets `http://host-actions:7002/` on its host, the game's third listener (localhost:7002, containers only), with a fixed list (`lib/game.py`): the world's hosts and their state, power on, off (hard), cycle and graceful shutdown, the console log, the interactive serial console as a byte stream (a real `login:` prompt, nothing more), and `POST /feeds/<host>` (body `host,host`: what this host powers). Powering a host off powers off what it feeds, down the chain (a PDU plugged into another PDU), and powering it on brings back what that turned off. Only the world's own hosts; never a general way out. The learner can't reach it directly (the bastion doesn't have it), only through the component's interfaces. Needs `warren serve` running, like the chat.
+
+Two more act as the calling host, so they need its token (`warren up` writes one per host into `/etc/host-actions.token`, sent as `Authorization: Bearer`) and a line in its component's `actions` naming them:
+
+- `chat`: `POST /chat` (`{"who": ..., "what": ...}`) says something in the chat, marked as an alert: the world's monitoring. One line of markdown, at most 300 characters and six a minute per host. Posts are kept in `posts` in the state directory, shown whether or not an incident is running (an alert that cries wolf is part of the world's noise), and cleared by `start`, `reset`, `up` and `down`: the reset takes back whatever posted them.
+- `settings`: `GET`/`PUT /settings`, a JSON object of at most 64 KB that the framework keeps for the host across resets (`settings/<host>.json`), and `up` and `down` clear. For what the learner sets up on a vendor's box, as the vendor's cloud would keep it: a reset puts the box back to its snapshot, so anything kept on it is lost. A component reads it at boot and writes it when the learner changes something. Nothing the learner keeps here may change what `break` or `check` do.
 
 ## Release path
 

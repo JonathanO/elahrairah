@@ -185,8 +185,9 @@ components/myappliance/
   install.sh     # runs on the host at first boot: `install.sh <host>`, the host's options as environment variables
   packages       # optional: Debian 13 packages for the image, one per line
   manual.md      # optional: the vendor's manual, at http://internet/vendor/myappliance.md
-  actions        # optional: `power`, for hardware or a provider that acts on hosts from outside the world:
-                 # http://host-actions:7002/ on its host (power on, off, cycle; console log; serial console)
+  actions        # optional, one a line: `power`, for hardware or a provider that acts on hosts from outside
+                 # the world (power on, off, cycle; console log; serial console); `chat`, to post alerts in the
+                 # chat; `settings`, to keep what the learner sets up across resets. All at http://host-actions:7002/
 ```
 
 ```

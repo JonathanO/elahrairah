@@ -23,7 +23,7 @@ usage: warren <command> [args]
   serve [port]                 the game's web page (default port 7000): intro, incidents, chat
   doctor                       check this machine has what warren needs
   start <n>                    reset and start incident n (from warren list); the chat says when something breaks
-  chat [-f]                    show the chat (-f: keep following)
+  chat [-f]                    show the chat: colleagues, and the world's alerts (-f: keep following)
   shell                        log in to the bastion
   hint                         show the next hint
   check [--full]               grade the current challenge (stops at the first failure; --full: the whole report);
@@ -71,7 +71,8 @@ find_pack() {  # name or path; empty: the only pack
 # The incident watcher (_watch) runs in its own session, so Ctrl-C on `warren start` leaves it be.
 end_incident() {
   [[ -s $state/watcher ]] && kill -- -"$(cat "$state/watcher")" 2>/dev/null || true
-  rm -f "$state/current" "$state/hints" "$state/incident" "$state/events" "$state/recovered" "$state/watcher"
+  # And what the world said in the chat: the reset that follows takes back whatever said it.
+  rm -f "$state/current" "$state/hints" "$state/incident" "$state/events" "$state/recovered" "$state/watcher" "$state/posts"
 }
 resolved() { grep -qs ' pass$' "$state/events"; }
 # What the learner has solved in each pack, kept across incidents, resets and down: "<challenge> <checks> <epoch>".
@@ -136,6 +137,7 @@ case $cmd in
       die "another pack's world is up ($(basename "$(cat "$state/pack")")): warren down first"
     fi
     "$root/lib/incus/down.sh"  # this pack's world, whole or half-built: up builds it afresh
+    rm -rf "$state/actions" "$state/settings"  # host actions tokens, and what components kept across resets
     echo "$pack" > "$state/pack"
     echo "$tier" > "$state/tier"
     end_incident
@@ -144,7 +146,8 @@ case $cmd in
   down)
     "$root/lib/incus/down.sh"
     end_incident
-    rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" ;;
+    rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" \
+      "$state/actions" "$state/settings" ;;
   reset) active >/dev/null; end_incident; reset_world ;;
   list)
     for p in $(each_pack); do
@@ -169,7 +172,7 @@ case $cmd in
     if trigger "$1"; then date +%s > "$state/incident"; else echo failed > "$state/incident"; exit; fi
     recovered "$1" && date +%s > "$state/recovered" ;;
   _recovered) recovered "$1" ;;
-  chat) current >/dev/null; exec python3 "$root/lib/game.py" chat "$@" ;;
+  chat) active >/dev/null; exec python3 "$root/lib/game.py" chat "$@" ;;  # alerts come with no incident, too
   serve) exec python3 "$root/lib/game.py" serve "$@" ;;
   doctor)
     ok=0
