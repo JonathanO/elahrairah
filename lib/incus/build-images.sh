@@ -20,7 +20,11 @@ sum=$( { cat "$lib/base.sh"; echo "$packages"; [[ -d $WARREN_WORLD/image ]] && t
 prefix=warren-$sum
 echo "$prefix" > "$WARREN_STATE/image"
 
-for t in container vm; do
+# The VM image only for a world with VMs: without KVM (an older Mac, a machine with virtualization off),
+# Incus can't build one, and container-only worlds still run.
+types=container
+for h in "${hosts[@]}"; do [[ ${type[$h]} == vm ]] && types="container vm"; done
+for t in $types; do
   incus image info "$prefix-$t" >/dev/null 2>&1 && continue
   b=build-$sum-$t
   incus launch images:debian/13 "$b" -q $([[ $t == vm ]] && echo --vm)

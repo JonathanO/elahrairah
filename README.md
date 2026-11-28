@@ -7,24 +7,15 @@ Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 - [elahrairah-library](../elahrairah-library): reusable components for worlds (the Efrafa log box, more to come).
 - [elahrairah-examples](../elahrairah-examples): simple scenarios to start from.
 
-## Needs
+## Install
 
-- Incus, with your user in `incus-admin`. On WSL: `nestedVirtualization=true`, systemd, the Zabbly packages. A storage pool with room for the pack's world.
-- On a Mac: Incus in a Linux VM, with warren run inside it (see below).
-- For Kubernetes scenarios: room for the nodes (VMs, 1–1.5 GiB each) and whatever the pack's cluster setup needs on your machine (often `kubectl`).
+Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a Linux VM. Step by step:
 
-### On a Mac
+- [Linux](docs/install/linux.md)
+- [Windows](docs/install/windows.md) (WSL 2)
+- [Mac](docs/install/mac.md) (Colima)
 
-Colima runs Incus in a Linux VM. warren runs in that VM (macOS's own bash is too old), and your browser on the Mac reaches `warren serve` through ports Lima forwards from the VM to the Mac's localhost. VMs inside it need Apple silicon M3 or later and macOS 15 or later; on older Macs only worlds made of containers run. Tried so far on an M5 Pro with basics.
-
-```
-brew install colima
-colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150
-```
-
-`--network-address=false` matters: for Incus, Colima otherwise gives the VM its own address and turns off all port forwarding, so `localhost:7000` is refused on the Mac. It can't be turned off on an existing VM: `colima delete` and start again.
-
-Clone this repo, elahrairah-examples and elahrairah-library side by side in your home directory on the Mac (the VM sees it at the same path), then `colima ssh`, `cd` to the clone and carry on below. Run `warren serve` in one `colima ssh` terminal and play in another.
+[docs/install/README.md](docs/install/README.md) has what you need, the first run, updating, and what to do when something's wrong.
 
 ## Use
 

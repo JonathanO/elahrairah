@@ -1,0 +1,91 @@
+# Installing elahrairah
+
+warren runs worlds in [Incus](https://linuxcontainers.org/incus/), which only runs on Linux. So on every platform you end up with a Linux machine running Incus, with warren run on it:
+
+- **[Linux](linux.md)**: your own machine. Install Incus and go.
+- **[Windows](windows.md)**: Linux in WSL 2, with Incus inside it. Your Windows browser plays.
+- **[Mac](mac.md)**: Linux in a Colima VM, with Incus inside it. Your Mac browser plays.
+
+Each guide takes you from nothing to a running world. When it's done, carry on below.
+
+## What you need
+
+| | Small worlds (containers) | Standard worlds (with Kubernetes VMs), and packs with VMs |
+|---|---|---|
+| Memory for Linux | 4 GB free | 8 GB free; more for big packs |
+| Disk | 20 GB | 40 GB or more (60 GB is comfortable) |
+| CPU | any 64-bit x86 or Arm | hardware virtualization (KVM): see each guide |
+| Network | for the first `warren up`: it downloads a Debian image and packages | the same, plus Kubernetes packages and container images |
+
+The first `warren up` builds images and takes a few minutes. Later ones reuse them. `warren up basics` on a fresh Debian 13 machine: 3 minutes, of which most is the image build.
+
+## First run
+
+The guides end here, in a terminal on the Linux side, with the three repos cloned side by side:
+
+```
+elahrairah/            # the framework: warren
+elahrairah-examples/   # the basics pack (the default)
+elahrairah-library/    # components the examples use
+```
+
+Then:
+
+```
+cd elahrairah
+./warren doctor            # every line should say ok (kubectl is only for some packs)
+./warren up                # builds the basics world
+./warren serve             # the game's page: open http://localhost:7000/ in your browser
+```
+
+`warren serve` keeps running; leave it in its own terminal and play from another. The page starts with how to play. From the terminal instead:
+
+```
+./warren list              # the incidents
+./warren start 1           # start one; the chat says when something breaks
+./warren shell             # your workstation in the world, the bastion
+./warren check             # when you think it's fixed
+```
+
+`./warren up basics standard` adds the basics world's Kubernetes cluster (two VMs), which incident 5 needs.
+
+## Stopping, and coming back
+
+- `./warren down` removes the world. `./warren up` builds it again (quickly, from the images it kept). What you've solved is remembered.
+- `./warren reset` puts the world back to its starting state and ends any incident, but keeps your bastion.
+- Stopping `warren serve` (Ctrl-C) stops the page and the chat; the world keeps running.
+
+## Updating
+
+```
+cd elahrairah && git pull
+cd ../elahrairah-examples && git pull
+cd ../elahrairah-library && git pull
+cd ../elahrairah && ./warren up
+```
+
+`up` rebuilds the world from the new files (new images only when what goes into them changed).
+
+## Other packs
+
+A pack from someone else, as a `.warren` file or a link to one:
+
+```
+./warren pack add basics.warren          # or https://…/basics.warren
+./warren down && ./warren up basics      # only one world at a time
+```
+
+A pack you have as a git checkout: `ELAHRAIRAH_PACKS=../their-packs ./warren up <pack>`.
+
+## When something's wrong
+
+| What you see | What to do |
+|---|---|
+| `warren doctor`: `incus access` missing | You're not in the `incus-admin` group yet, or haven't logged in again since: see your platform's guide. |
+| `warren up`: "this world has VMs, and Incus can't run VMs here" | No KVM. Containers-only worlds still run. To fix: your platform's guide, under VMs. |
+| `warren up` hangs at "images", or hosts can't reach the network | Usually a firewall, or Docker installed on the same Linux: Incus's [firewall page](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/) says what to do for each. |
+| `warren up` fails | It prints the end of its log; the whole log is `~/.local/state/elahrairah/up.log`. `up` again starts from scratch. |
+| `http://localhost:7000/` doesn't load | Is `warren serve` running? On a Mac, see "the browser can't connect" in its guide. |
+| `http://localhost:7000/` loads, but `http://wiki.localhost:7000/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
+| A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Make room (`incus storage info default`), then `warren up` again. |
+| Anything else odd in the world | `./warren reset`. If that doesn't help, `./warren up`. |
