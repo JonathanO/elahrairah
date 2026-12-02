@@ -67,6 +67,8 @@ cd /Users/<you>/elahrairah
 
 Your Mac home is at the same path in the VM; `~` in the VM is a different home, the VM's own (warren keeps its state there).
 
+Run warren only in the VM. On the Mac itself, the `incus` client reaches Colima's Incus, so some commands seem to work, but others fail quietly (an incident starts and the chat never says anything), and the world can't reach `warren serve`. `warren doctor` on the Mac says so.
+
 Every line should say `ok`, including `incus VMs` on an M3 or later. If `python3` or `git` is missing in the VM: `sudo apt-get install -y python3 git`. `kubectl` is only for some packs (the basics world's `standard` tier is one); install the Linux arm64 one inside the VM from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play them.
 
 ## 5. Play

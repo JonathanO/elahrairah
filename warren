@@ -177,6 +177,13 @@ case $cmd in
   doctor)
     ok=0
     have() { if command -v "$1" >/dev/null; then echo "ok        $1"; else echo "$2 $1: $3"; [[ $2 == optional ]] || ok=1; fi; }
+    # A Mac's incus client can reach Colima's Incus, so the rest can look fine; but warren needs Linux's tools,
+    # and the world reaches warren serve on the machine Incus runs on.
+    case $(uname -s) in
+      Linux) echo "ok        Linux" ;;
+      Darwin) echo "missing   Linux: this is macOS. Run warren inside Colima's VM (colima ssh, then cd to this directory): docs/install/mac.md"; ok=1 ;;
+      *) echo "missing   Linux: this is $(uname -s); warren runs on Linux (docs/install)"; ok=1 ;;
+    esac
     have python3 missing "install it from your distribution"
     have incus missing "https://linuxcontainers.org/incus/docs/main/installing/"
     if command -v incus >/dev/null; then
