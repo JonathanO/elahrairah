@@ -20,7 +20,9 @@ usage: warren <command> [args]
   down                         delete the world
   reset                        put the world back to its base state (and end any incident)
   list [--ids]                 list the incidents, numbered (--ids: and their ids, for pack authors)
-  serve [port]                 the game's web page (default port 7000): intro, incidents, chat
+  serve [port]                 the game's web page (default port 7000) and the world's way out, in this terminal;
+                               up starts it in the background for you
+  serve stop                   stop the one up started
   doctor                       check this machine has what warren needs
   start <n>                    reset and start incident n (from warren list); the chat says when something breaks
   chat [-f]                    show the chat: colleagues, and the world's alerts (-f: keep following)
@@ -109,9 +111,30 @@ reset_world() {
   world "$root/lib/incus/reset.sh"
 }
 
+# warren serve: the game's page, and the world's way out (the bastion's chat and internet, host actions). up starts it
+# in the background, and start, reset and test start it again if it has stopped; down stops that one.
+serving() { (exec 3<>/dev/tcp/127.0.0.1/7002) 2>/dev/null; }  # its host actions listener, always on 7002
+serve_url() { echo "http://localhost:$(cat "$state/serve.port" 2>/dev/null || echo 7000)/"; }
+ensure_serve() {  # [quiet]
+  serving && return 0
+  echo 7000 > "$state/serve.port"
+  setsid python3 "$root/lib/game.py" serve 7000 </dev/null >>"$state/serve.log" 2>&1 &
+  echo $! > "$state/serve.pid"
+  local i
+  for i in $(seq 50); do serving && break; sleep 0.1; done
+  serving || { echo "warren: warren serve didn't start (see $state/serve.log)" >&2; return 0; }
+  [[ ${1:-} == quiet ]] || echo "warren serve wasn't running: started it in the background ($(serve_url))"
+}
+stop_serve() {
+  local p; p=$(cat "$state/serve.pid" 2>/dev/null) || return 0
+  [[ -n $p ]] && grep -qs game.py "/proc/$p/cmdline" && kill "$p" 2>/dev/null
+  rm -f "$state/serve.pid"
+}
+
 begin() {  # challenge dir
   local tier; tier=$(field "$1" tier)
   [[ $tier == standard && $(tier) != standard ]] && die "\"$(field "$1" title)\" needs the standard world (warren up $(basename "$(active)") standard)"
+  ensure_serve  # breaks may act through host actions (a PDU, a cloud console)
   end_incident
   reset_world
   # Quietly: what the break says would give the incident away.
@@ -146,13 +169,17 @@ case $cmd in
     echo "$tier" > "$state/tier"
     end_incident
     world "$root/lib/incus/up.sh"
-    echo "world is up: warren list" ;;
+    ensure_serve quiet
+    echo "The world is up."
+    echo "  The game, in your browser:  $(serve_url)"
+    echo "  Your workstation:           warren shell" ;;
   down)
     "$root/lib/incus/down.sh"
     end_incident
+    stop_serve
     rm -rf "$state/pack" "$state/tier" "$state/bastion" "$state/feeds" "$state/fed-off" "$state/kubeconfig" "$state/kubectl" \
       "$state/actions" "$state/settings" ;;
-  reset) active >/dev/null; end_incident; reset_world ;;
+  reset) active >/dev/null; ensure_serve; end_incident; reset_world ;;
   list)
     for p in $(each_pack); do
       n=0
@@ -168,6 +195,7 @@ case $cmd in
     setsid "$0" _watch "$c" </dev/null >"$state/trigger.log" 2>&1 &
     echo $! > "$state/watcher"
     echo "The incident has started. The chat will tell you when people notice something; until then, look around (warren shell)."
+    echo "The game's page: $(serve_url)"
     echo "When you think it's fixed: warren check"
     [[ -t 1 ]] || exit 0
     echo "Watching the chat (Ctrl-C stops watching, not the incident)..."
@@ -177,7 +205,17 @@ case $cmd in
     recovered "$1" && date +%s > "$state/recovered" ;;
   _recovered) recovered "$1" ;;
   chat) active >/dev/null; exec python3 "$root/lib/game.py" chat "$@" ;;  # alerts come with no incident, too
-  serve) exec python3 "$root/lib/game.py" serve "$@" ;;
+  serve)
+    if [[ ${1:-} == stop ]]; then stop_serve; exit 0; fi
+    if serving; then
+      echo "warren serve is already running: $(serve_url)"
+      [[ -s $state/serve.pid ]] && echo "  (in the background, logging to $state/serve.log; warren serve stop stops it)"
+      echo "Your workstation: warren shell"
+      exit 0
+    fi
+    echo "${1:-7000}" > "$state/serve.port"
+    rm -f "$state/serve.pid"
+    exec python3 "$root/lib/game.py" serve "$@" ;;
   doctor)
     ok=0
     have() { if command -v "$1" >/dev/null; then echo "ok        $1"; else echo "$2 $1: $3"; [[ $2 == optional ]] || ok=1; fi; }
@@ -189,6 +227,8 @@ case $cmd in
       *) echo "missing   Linux: this is $(uname -s); warren runs on Linux (docs/install)"; ok=1 ;;
     esac
     have python3 missing "install it from your distribution"
+    if serving; then echo "ok        warren serve: $(serve_url)"
+    else echo "optional  warren serve: not running (warren up starts it; without it the world can't reach the game)"; fi
     have incus missing "https://linuxcontainers.org/incus/docs/main/installing/"
     if command -v incus >/dev/null; then
       if incus project list >/dev/null 2>&1 </dev/null; then echo "ok        incus access"

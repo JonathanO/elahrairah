@@ -73,11 +73,11 @@ Every line should say `ok`, including `incus VMs` on an M3 or later. If `python3
 
 ## 5. Play
 
-Now [the first run](README.md#first-run), with each terminal a `colima ssh` session: one for `./warren serve`, one to play from. Open **`http://localhost:7000/` in your Mac browser**. World sites open as `http://wiki.localhost:7000/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
+Now [the first run](README.md#first-run), in a `colima ssh` session. Open **`http://localhost:7000/` in your Mac browser**. World sites open as `http://wiki.localhost:7000/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
 
 ## Living with Colima
 
-- `colima stop` stops the VM and the world in it; `colima start` (no options needed the second time) brings them back. If hosts are stopped or the world looks wrong after that, `./warren reset`.
+- `colima stop` stops the VM and the world in it; `colima start` (no options needed the second time) brings them back. Then `./warren reset` (inside the VM) starts the game's page again, and fixes hosts that are stopped or look wrong.
 - `colima delete` removes the VM and everything in it, Incus included (and the packs you added: `pack add` them again). The clone in your home directory stays.
 - If `localhost:7000` is refused on the Mac while `warren serve` is running in the VM, the VM was probably made without `--network-address=false`: `colima delete` and start again with it.
 - `colima status` shows the VM's settings; `colima list` its CPUs, memory and disk.

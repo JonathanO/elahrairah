@@ -82,11 +82,11 @@ To edit files from Windows, open `\\wsl.localhost\Ubuntu-24.04\home\<you>` in Ex
 
 ## 5. Play
 
-Now [the first run](README.md#first-run), in Ubuntu terminals (Windows Terminal makes tabs easy). Run `./warren serve` in one and open **`http://localhost:7000/` in your Windows browser**. World sites open as `http://wiki.localhost:7000/` and so on, in Edge, Chrome or Firefox.
+Now [the first run](README.md#first-run), in an Ubuntu terminal (Windows Terminal makes tabs easy). Open **`http://localhost:7000/` in your Windows browser**. World sites open as `http://wiki.localhost:7000/` and so on, in Edge, Chrome or Firefox.
 
 ## Living with WSL
 
 - **Keep an Ubuntu window open** while you play. WSL stops a distribution that nothing is using after a while, and the world stops with it.
-- **After Windows restarts**, open Ubuntu: Incus starts with it. If hosts are stopped or the world looks wrong, `./warren reset`.
+- **After Windows restarts**, open Ubuntu: Incus starts with it. If hosts are stopped or the world looks wrong, `./warren reset` (it also starts the game's page again).
 - **Disk**: Ubuntu's virtual disk grows as images and worlds are built, and doesn't shrink by itself when they're deleted. `./warren down` removes the world; Incus keeps the last few images for the next `up`.
 - **Memory**: `wsl --shutdown` gives all of WSL's memory back to Windows (and stops the world).

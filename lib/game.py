@@ -743,7 +743,7 @@ def serve(port):
     serve_port = port
     for p, h in ((7001, World), (7002, Actions)):
         threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', p), h).serve_forever, daemon=True).start()
-    print(f'http://localhost:{port}/  (Ctrl-C to stop)')
+    print(f'The game, in your browser: http://localhost:{port}/  (Ctrl-C to stop)\nYour workstation: warren shell', flush=True)
     ThreadingHTTPServer(('127.0.0.1', port), Learner).serve_forever()
 
 

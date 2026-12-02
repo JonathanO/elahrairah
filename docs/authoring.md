@@ -37,7 +37,7 @@ Build the company before any incident. A world built around one incident gives i
 5. **The vendors' boxes.** Library components (`component=efrafa`, `component=pdu`, `component=cloud`, `component=wiki`) are appliances with their own interfaces, manuals and faults. Use them as the company would have bought them: see the library's README for their options.
 6. **What staff know.** `world/wiki/` (markdown; on the bastion in `/srv/wiki`, and a web site if a host runs `component=wiki`): how things are meant to work, half up to date. `site/` is the world's internet, `http://internet/`: vendor pages, forum posts, a status page.
 
-Then `warren up mypack` (details in `up.log` in the state directory, `~/.local/state/elahrairah`), `warren serve`, and walk round it as a learner would: read the welcome, `warren shell`, ssh everywhere, read the wiki. Every `up` rebuilds the world from nothing, so change the files, not the hosts.
+Then `warren up mypack` (details in `up.log` in the state directory, `~/.local/state/elahrairah`; it starts `warren serve` too), and walk round it as a learner would: read the welcome, `warren shell`, ssh everywhere, read the wiki. Every `up` rebuilds the world from nothing, so change the files, not the hosts.
 
 **Noise.** Every host should look lived in: cron jobs, logs with harmless warnings, a service that's been failing for months and nobody cares, config written by three people. If only one host has anything interesting on it, that's where the learner looks first. The fault shouldn't be the only odd thing in the world.
 

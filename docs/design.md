@@ -129,7 +129,7 @@ Real AWS on a stranger's account means leftovers are the main risk.
 
 ### Outside the world: `warren serve`
 
-The learner's front door: a small web server on the host (Python standard library). It holds what would come from outside the company in real life: the training itself, and (on its world's side) the internet.
+The learner's front door: a small web server on the host (Python standard library). `up` starts it in the background (logging to `serve.log` in the state directory), `start`, `reset` and `test` start it again if it has stopped, and `down` stops it; `warren serve` runs it in a terminal instead. It holds what would come from outside the company in real life: the training itself, and (on its world's side) the internet.
 
 1. **Intro**: `docs/playing.md`, the same for every pack: how to play, the rules (fair play, using AI), and setup (`warren doctor` checks the host's tools). No role play: who the learner is and where they work is the pack's, in its welcome.
 2. **Welcome**: the pack's `welcome.md`, the new starter's first email: the company, the job, who's who. Also in the learner's mailbox on the bastion.
@@ -232,7 +232,7 @@ Prior art (agent evaluation, not human training): Microsoft AIOpsLab, IBM ITBenc
 ## Todo
 
 - **Remote packs.** Pull a pack and its dependencies from remote sources. The library is one source of components, not the only one: packs and third-party repos can provide them too. Today components come from the pack's `components/`, the framework's, then `$ELAHRAIRAH_LIBRARY`.
-- **Playing** (above), not built yet: the learner posting in chat. `warren start` could warn when `warren serve` isn't running.
+- **Playing** (above), not built yet: the learner posting in chat.
 - **Host actions**: hosts on two PDUs (dual power supplies: off only when both are).
 - **Kubernetes**: provider-managed add-ons on the cloud console's page; webhooks from a managed control plane to pods.
 - **macOS**: Incus in a Lima VM. Incus VMs need nested virtualization (Apple silicon M3 or later, macOS 15); M1/M2 get containers only. Needs arm64 images. A container fallback for `vm` hosts would run most worlds there; scenarios that need a real kernel, disks, boot or clock (or isolated Kubernetes nodes) declare it and are skipped.

@@ -23,8 +23,9 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 ./warren doctor        # what's missing
 ./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
 ./warren up basics     # the examples' world; `warren up basics standard` adds Kubernetes
-./warren serve         # the game's web page, http://localhost:7000: start there
 ```
+
+`up` also starts the game's web page, http://localhost:7000/: start there. (It's `warren serve`, run in the background; `warren down` stops it.)
 
 Or from the terminal:
 
