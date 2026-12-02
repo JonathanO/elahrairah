@@ -128,6 +128,10 @@ trigger() { local d; d=$(files "$1"); [[ ! -x $d/trigger ]] || (cd "$d" && world
 recovered() { local d; d=$(files "$1"); [[ -x $d/recovered ]] && (cd "$d" && world ./recovered); }
 
 cmd=${1:-help}; shift || true
+# Off Linux (a Mac, talking to Colima's Incus) some commands seem to work and others fail quietly: say so, once.
+if [[ $(uname -s) != Linux && ! $cmd =~ ^(help|-h|--help|doctor|_watch|_recovered)$ ]]; then
+  echo "warren: warning: this is $(uname -s), not Linux; some things won't work (see warren doctor)" >&2
+fi
 case $cmd in
   up)
     tier=small pack=
