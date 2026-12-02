@@ -21,7 +21,8 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 ```
 ./warren doctor        # what's missing
-./warren up            # the examples' world; `warren up <pack> standard` adds Kubernetes
+./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
+./warren up basics     # the examples' world; `warren up basics standard` adds Kubernetes
 ./warren serve         # the game's web page, http://localhost:7000: start there
 ```
 
@@ -36,9 +37,7 @@ Or from the terminal:
 ./warren down
 ```
 
-Packs come from `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`) and from `warren pack add`, components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). A built pack carries its library components, so it needs neither checkout.
-
-Given a pack as a `.warren` file or a link to one: `./warren pack add basics.warren` (or `https://…/basics.warren`), then `./warren up basics`.
+`warren pack add` takes a built pack (a `.warren` file, or a link to one) and installs it; a built pack carries its library components, so it needs nothing but this repo. Packs also come from checkouts: `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`), with components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). That's the way for pack authors, who need the source.
 
 If you use an AI agent, point it at the bastion, not a pack's checkout.
 
