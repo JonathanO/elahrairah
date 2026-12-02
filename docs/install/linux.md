@@ -122,16 +122,16 @@ warren's worlds also make bridges of their own (`warren-<net>`) for packs with p
 
 ## 6. Get the code
 
-Side by side, anywhere you like:
+Anywhere you like:
 
 ```
 git clone https://github.com/JonathanO/elahrairah.git
-git clone https://github.com/JonathanO/elahrairah-examples.git
-git clone https://github.com/JonathanO/elahrairah-library.git
 cd elahrairah
 ./warren doctor
 ```
 
 Every line should say `ok`. `kubectl` is optional: some packs' Kubernetes setup runs it on your machine, as the basics pack's standard world does; install it from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play those.
+
+Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
 Now [the first run](README.md#first-run). Your browser opens `http://localhost:7000/` on this machine.

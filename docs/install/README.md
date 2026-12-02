@@ -21,22 +21,16 @@ The first `warren up` builds images and takes a few minutes. Later ones reuse th
 
 ## First run
 
-The guides end here, in a terminal on the Linux side, with the three repos cloned side by side:
+The guides end here, in a terminal on the Linux side, in your clone of elahrairah. Then:
 
 ```
-elahrairah/            # the framework: warren
-elahrairah-examples/   # the basics pack (the default)
-elahrairah-library/    # components the examples use
-```
-
-Then:
-
-```
-cd elahrairah
 ./warren doctor            # every line should say ok (kubectl is only for some packs)
-./warren up                # builds the basics world
+./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
+./warren up basics         # builds the basics world
 ./warren serve             # the game's page: open http://localhost:7000/ in your browser
 ```
+
+`pack add` installs the basics pack, built for players: its world, and its incidents with their answers scrambled. It carries the library components it needs, so elahrairah is the only repo you need to play.
 
 `warren serve` keeps running; leave it in its own terminal and play from another. The page starts with how to play. From the terminal instead:
 
@@ -58,24 +52,37 @@ cd elahrairah
 ## Updating
 
 ```
-cd elahrairah && git pull
-cd ../elahrairah-examples && git pull
-cd ../elahrairah-library && git pull
-cd ../elahrairah && ./warren up
+git pull
+./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren   # the newest basics, replacing yours
+./warren up basics
 ```
 
-`up` rebuilds the world from the new files (new images only when what goes into them changed).
+`up` rebuilds the world from the new files (new images only when what goes into them changed). What you've solved is kept.
 
 ## Other packs
 
 A pack from someone else, as a `.warren` file or a link to one:
 
 ```
-./warren pack add basics.warren          # or https://…/basics.warren
-./warren down && ./warren up basics      # only one world at a time
+./warren pack add their-pack.warren      # or https://…/their-pack.warren
+./warren down && ./warren up their-pack  # only one world at a time
 ```
 
 A pack you have as a git checkout: `ELAHRAIRAH_PACKS=../their-packs ./warren up <pack>`.
+
+## Writing packs
+
+Clone the source of the examples and the library next to elahrairah:
+
+```
+cd ..
+git clone https://github.com/JonathanO/elahrairah-examples.git
+git clone https://github.com/JonathanO/elahrairah-library.git
+cd elahrairah
+./warren up basics      # now from the checkout, which is searched before added packs
+```
+
+Then [docs/authoring.md](../authoring.md). `./warren test <id>` needs the source; built packs have no solutions.
 
 ## When something's wrong
 

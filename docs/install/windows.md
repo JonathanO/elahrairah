@@ -70,13 +70,13 @@ Clone into your Linux home directory, not onto a Windows drive (`/mnt/c/...`): t
 ```
 cd ~
 git clone https://github.com/JonathanO/elahrairah.git
-git clone https://github.com/JonathanO/elahrairah-examples.git
-git clone https://github.com/JonathanO/elahrairah-library.git
 cd elahrairah
 ./warren doctor
 ```
 
 Every line should say `ok` (`kubectl` is only for some packs; install the Linux one inside Ubuntu from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play them).
+
+Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
 To edit files from Windows, open `\\wsl.localhost\Ubuntu-24.04\home\<you>` in Explorer, or `code .` in Ubuntu for VS Code.
 

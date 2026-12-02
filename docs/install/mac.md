@@ -51,9 +51,9 @@ On the Mac, in your home directory (Colima shares it with the VM, at the same pa
 ```
 cd ~
 git clone https://github.com/JonathanO/elahrairah.git
-git clone https://github.com/JonathanO/elahrairah-examples.git
-git clone https://github.com/JonathanO/elahrairah-library.git
 ```
+
+Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
 Edit files on the Mac with anything you like; the VM sees the changes.
 
@@ -78,6 +78,6 @@ Now [the first run](README.md#first-run), with each terminal a `colima ssh` sess
 ## Living with Colima
 
 - `colima stop` stops the VM and the world in it; `colima start` (no options needed the second time) brings them back. If hosts are stopped or the world looks wrong after that, `./warren reset`.
-- `colima delete` removes the VM and everything in it, Incus included. The clones in your home directory stay.
+- `colima delete` removes the VM and everything in it, Incus included (and the packs you added: `pack add` them again). The clone in your home directory stays.
 - If `localhost:7000` is refused on the Mac while `warren serve` is running in the VM, the VM was probably made without `--network-address=false`: `colima delete` and start again with it.
 - `colima status` shows the VM's settings; `colima list` its CPUs, memory and disk.
