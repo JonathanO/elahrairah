@@ -26,17 +26,23 @@ for n in $(networks); do
     incus network create "warren-$n" ipv4.address=none ipv6.address=none --project default -q
 done
 
-for h in "${hosts[@]}"; do
-  args=(-q)
-  n=$(opt "$h" network); [[ -n $n ]] && args+=(-n "warren-$n")
-  # VMs: private guest RAM (Incus shares it by default, so it's all resident from boot) and free page
-  # reporting, so memory the guest frees goes back to the host.
-  [[ ${type[$h]} == vm ]] && args+=(--vm -c 'raw.qemu.conf=[object "mem0"]
+# VMs: free page reporting, so memory the guest frees goes back to the host; and on x86_64, private guest RAM
+# (Incus makes it shared memory there, section "mem0", so it's all resident from boot). Other architectures
+# have no "mem0" (Arm: QEMU's default RAM, or from Incus 7.3 a shared "mach-virt.ram"); overriding a section
+# that isn't there makes an incomplete object and the VM won't start, so they keep Incus's.
+qemu_conf='[device "qemu_balloon"]
+free-page-reporting = "on"'
+if [[ $(incus info | awk '/^ *architectures:/ {getline; print $2; exit}') == x86_64 ]]; then
+  qemu_conf='[object "mem0"]
 qom-type = "memory-backend-ram"
 share = "off"
 
-[device "qemu_balloon"]
-free-page-reporting = "on"')
+'"$qemu_conf"
+fi
+for h in "${hosts[@]}"; do
+  args=(-q)
+  n=$(opt "$h" network); [[ -n $n ]] && args+=(-n "warren-$n")
+  [[ ${type[$h]} == vm ]] && args+=(--vm -c "raw.qemu.conf=$qemu_conf")
   for kv in ${opts[$h]}; do
     case $kv in
       cpu=*) args+=(-c "limits.cpu=${kv#*=}") ;;
