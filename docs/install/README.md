@@ -42,7 +42,7 @@ The page is `warren serve`, which `up` starts in the background. It's also the w
 ./warren check             # when you think it's fixed
 ```
 
-`./warren up basics standard` adds the basics world's Kubernetes cluster (two VMs), which incident 5 needs.
+`./warren up basics standard` adds the basics world's Kubernetes cluster (two VMs), which the last incident needs.
 
 ## Stopping, and coming back
 
