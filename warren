@@ -32,8 +32,10 @@ usage: warren <command> [args]
                                a pass resolves the incident
   postmortem [n]               what happened, once you've solved it (default: the current one)
   solve                        apply the reference solution (spoiler)
-  pack build <pack> [file]     write a pack as one file for learners, with the library components it
-                               uses: no solutions, the rest scrambled
+  pack build <pack> [file] [--include <ids>] [--exclude <ids>]
+                               write a pack as one file for learners, with the library components it
+                               uses: no solutions, the rest scrambled. ids: incident ids or globs, comma-
+                               separated or repeated; default every incident, minus the excluded
   pack add <file|url>          install a built pack (replacing an older copy of it)
   test <id> [--wrong]          CI: reset, break, incident shows, check fails, solve, check passes (and
                                recovered notices);
@@ -273,10 +275,19 @@ case $cmd in
   pack)
     case ${1:-} in
       build)
-        p=$(find_pack "${2:?pack}"); out=${3:-$(basename "$p").warren}
+        shift; pos=() sel=()
+        while (($#)); do
+          case $1 in
+            --include|--exclude) sel+=("$1" "${2:?$1 needs incident ids}"); shift 2 ;;
+            --include=*|--exclude=*) sel+=("${1%%=*}" "${1#*=}"); shift ;;
+            -*) die "pack build: unknown option $1" ;;
+            *) pos+=("$1"); shift ;;
+          esac
+        done
+        p=$(find_pack "${pos[0]:?pack}"); out=${pos[1]:-$(basename "$p").warren}
         [[ -n $(find "$p" -name secret -path '*/*/secret' -print -quit) ]] && die "$(basename "$p") is already a built pack"
-        python3 "$root/lib/pack.py" build "$p" "$out" "$root/components" "${ELAHRAIRAH_LIBRARY:+$ELAHRAIRAH_LIBRARY/components}" || exit 1
-        echo "$out: $(basename "$p") for learners (no solutions; challenges scrambled, not encrypted)" ;;
+        n=$(python3 "$root/lib/pack.py" build "$p" "$out" "$root/components" "${ELAHRAIRAH_LIBRARY:+$ELAHRAIRAH_LIBRARY/components}" "${sel[@]}") || exit 1
+        echo "$out: $(basename "$p") for learners, $n of $(challenges "$p" | wc -l) incidents (no solutions; challenges scrambled, not encrypted)" ;;
       add) n=$(python3 "$root/lib/pack.py" add "${2:?file or url}" "$added") || exit 1; echo "added pack $n" ;;
       *) usage >&2; exit 1 ;;
     esac ;;

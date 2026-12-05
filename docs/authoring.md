@@ -205,4 +205,6 @@ Components come from the pack's own `components/` first, then the framework's, t
 ./warren pack add mypack.warren       # or a link to one
 ```
 
+To hold some incidents back for a later release, or build only a few: `--exclude <ids>` and `--include <ids>` (ids or globs, comma-separated; `--include` defaults to every incident). The world goes in whole either way, so give incidents an `order` to keep their numbers when more arrive; a newer build replaces the old with `pack add`, and what's solved is kept.
+
 A built pack has the world, the welcome, the site, the library components the world uses, and each incident's `challenge.toml` in the clear; the rest of each incident scrambled; no solutions. Scrambled, not encrypted: it keeps answers away from a glance, a grep or a careless agent, not a determined learner. `solve` and `test` refuse a built pack: test the source.

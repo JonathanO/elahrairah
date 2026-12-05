@@ -67,4 +67,30 @@ try:
     raise AssertionError('an archive escaping its directory was accepted')
 except ValueError:
     pass
+# Some incidents only: --include (default all) minus --exclude, by id or glob; the world is whole either way.
+open(f'{src}/demo/world/hosts', 'w').write('web1 container\n')
+for c in ('c2', 'd1'):
+    os.makedirs(f'{src}/demo/{c}')
+    open(f'{src}/demo/{c}/challenge.toml', 'w').write('title = "x"\n')
+    open(f'{src}/demo/{c}/chat', 'w').write('0 Sam x\n')
+
+
+def ids(**kw):
+    built = pack.build(f'{src}/demo', out, fw, lib, **kw)
+    with tarfile.open(out) as t:
+        names = t.getnames()
+    assert 'demo/world/hosts' in names
+    assert sorted(n.split('/')[1] for n in names if n.endswith('/secret')) == sorted(built)
+    return sorted(built)
+
+
+assert ids() == ['c1', 'c2', 'd1']
+assert ids(include=['c*']) == ['c1', 'c2'] and ids(exclude=['c2']) == ['c1', 'd1']
+assert ids(include=['c*', 'd1'], exclude=['c1']) == ['c2', 'd1']
+for bad in ({'include': ['nope']}, {'exclude': ['typo*']}, {'include': ['c1'], 'exclude': ['c*']}):
+    try:
+        ids(**bad)
+        raise AssertionError(bad)
+    except ValueError:
+        pass
 print('ok')

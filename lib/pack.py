@@ -9,11 +9,11 @@ it. warren unpacks a challenge's secret into a private temporary directory only 
 Scrambled, not encrypted: the key is in this file. It stops a glance, a grep or a careless agent, not a determined
 learner; anything warren runs on the learner's machine, they can read.
 
-  pack.py build <pack dir> <file> [<framework components> <library components>]   write a built pack
+  pack.py build <pack dir> <file> <framework components> <library components> [--include <ids>] [--exclude <ids>]
   pack.py add <file|url> <packs dir>    install one: <packs dir>/<name>, replacing an older copy
   pack.py unpack <challenge dir> <dir>  a built challenge's files, into <dir>
 """
-import hashlib, io, os, re, shutil, sys, tarfile, tempfile, urllib.request
+import fnmatch, hashlib, io, os, re, shutil, sys, tarfile, tempfile, urllib.request
 
 MAGIC = b'WARREN1\n'
 SKIP = {'.git', '__pycache__', 'solution'}
@@ -81,9 +81,16 @@ def safe_extract(t, dest):
     t.extractall(dest)
 
 
-def build(pack, out, framework=None, library=None):
+def build(pack, out, framework=None, library=None, include=(), exclude=()):
     """framework, library: their components/ directories. Components found in neither the pack nor the
-    framework are copied in from the library."""
+    framework are copied in from the library. include, exclude: glob patterns for challenge ids; only those
+    matching an include (default: all) and no exclude go in. The world is whole either way. Returns the ids."""
+    for pat in (*include, *exclude):  # a pattern that matches nothing is a typo
+        if not any(fnmatch.fnmatchcase(os.path.basename(os.path.dirname(c)), pat) for c in challenge_files(pack)):
+            raise ValueError(f'no incident matches {pat}')
+    wanted = lambda i: any(fnmatch.fnmatchcase(i, p) for p in include or ('*',)) and \
+        not any(fnmatch.fnmatchcase(i, p) for p in exclude)
+    built = []
     pack = os.path.abspath(pack)
     name = os.path.basename(pack)
     bundle = []
@@ -100,16 +107,27 @@ def build(pack, out, framework=None, library=None):
             dirs[:] = sorted(x for x in dirs if not skipped(x))
             rel = os.path.relpath(d, pack)
             if 'challenge.toml' in files:  # a challenge: its card in the clear, the rest scrambled
+                dirs[:] = []
+                if not wanted(os.path.basename(d)):
+                    continue
+                built.append(os.path.basename(d))
                 t.add(os.path.join(d, 'challenge.toml'), os.path.join(name, rel, 'challenge.toml'))
                 blob = scramble(tar_dir(d, '', exclude={'challenge.toml'}))
                 info = tarfile.TarInfo(os.path.join(name, rel, 'secret'))
                 info.size, info.mode = len(blob), 0o644
                 t.addfile(info, io.BytesIO(blob))
-                dirs[:] = []
                 continue
             for f in sorted(files):
                 if not skipped(f):
                     t.add(os.path.join(d, f), os.path.normpath(os.path.join(name, rel, f)))
+    if not built:
+        os.remove(out)
+        raise ValueError('no incidents left to build')
+    return built
+
+
+def challenge_files(pack):
+    return [os.path.join(d, 'challenge.toml') for d, dirs, files in os.walk(pack) if 'challenge.toml' in files]
 
 
 def add(file, packs):
@@ -155,8 +173,12 @@ def read(challenge, name):
 if __name__ == '__main__':
     cmd, args = sys.argv[1], sys.argv[2:]
     try:
-        if cmd == 'build':
-            build(*args)
+        if cmd == 'build':  # build <pack> <file> <framework> <library> [--include <glob>|--exclude <glob>]...
+            pos, opts = args[:4], args[4:]
+            if len(opts) % 2 or any(o not in ('--include', '--exclude') for o in opts[::2]):
+                sys.exit('warren: pack build takes --include <ids> and --exclude <ids>')
+            pick = lambda o: [p for k, v in zip(opts[::2], opts[1::2]) if k == o for p in v.split(',') if p]
+            print(len(build(*pos, include=pick('--include'), exclude=pick('--exclude'))))
         elif cmd == 'add':
             print(add(*args))
         elif cmd == 'unpack':
