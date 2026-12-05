@@ -12,7 +12,7 @@ settings/<host>.json (what a component keeps across resets).
 (localhost:7001: the chat, the internet and MCP, read-only), which the bastion reaches as http://internet/;
 and host actions (localhost:7002), which only hosts whose component declares them can reach.
 """
-import html, http.client, json, os, pty, re, select, socket, subprocess, sys, threading, time
+import html, http.client, json, os, pty, re, select, socket, ssl, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import pack as pack_files
@@ -265,31 +265,49 @@ class Handler(BaseHTTPRequestHandler):
 # Browsing the world: http://shop.example.localhost:7000/ is http://shop.example/ as the bastion sees it
 # (browsers send *.localhost to this machine, whatever their proxy settings), through the bastion's web
 # proxy (127.0.0.1:7099, a CONNECT tunnel per request). A port other than 80 is a label:
-# http://db1.port8080.localhost:7000/. Links to absolute http:// URLs in what comes back are rewritten to match.
+# http://db1.port8080.localhost:7000/, and so is https: http://shop.example.https.localhost:7000/ is
+# https://shop.example/, with the certificate checked against what the bastion trusts. Links to absolute
+# URLs in what comes back are rewritten to match.
 PROXY = 7099
 serve_port = 7000
 HOP = {'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding',
        'upgrade', 'accept-encoding', 'content-length'}
 # Quoted (href="...", url(...), a script's strings), so text on a page still says what the world says.
-WORLD_URL = re.compile(r'(?<=["\'(])http://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::(\d+))?')
+WORLD_URL = re.compile(r'(?<=["\'(])(https?)://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::(\d+))?')
+# https:// links are rewritten only for names that can't be on the real internet (one label, a reserved or
+# private ending) or are the world's hosts: a page's CDN scripts and outside links are left alone.
+PRIVATE = ('.example', '.test', '.invalid', '.lan', '.internal', '.local', '.home.arpa', '.incus')
 
 
 def world_site(host):
-    """('shop.example', 80) for the Host header shop.example.localhost:7000; None when it isn't one."""
+    """('shop.example', 80, False) for the Host header shop.example.localhost:7000, ('db1', 8080, False) for
+    db1.port8080.localhost, ('shop.example', 443, True) for shop.example.https.localhost (https on another
+    port: .https8443); None when it isn't one."""
     h = (host or '').rsplit(':', 1)[0].lower()
     if not h.endswith('.localhost'):
         return None
-    name, _, port = h[:-10].rpartition('.port')
-    return (name, int(port)) if name and port.isdigit() else (h[:-10], 80)
+    m = re.fullmatch(r'(.+)\.(port|https)(\d*)', h[:-10])
+    if m and (m[3] or m[2] == 'https'):
+        return m[1], int(m[3] or 443), m[2] == 'https'
+    return h[:-10], 80, False
+
+
+def in_world(host):
+    h = host.lower()
+    return '.' not in h or h.endswith(PRIVATE) or h in world_hosts()
 
 
 def to_browser(text):
     """Links to http://shop.example/ and http://db1:8080/ in a page (or a Location), as the browser reaches them."""
     def url(m):
-        host, port = m[1], m[2]
+        scheme, host, port = m[1], m[2], m[3]
         # ponytail: XML namespaces are the one kind of http:// URL that's a name, not a link; add more if met
         if host.lower() in ('localhost', 'www.w3.org') or host.lower().endswith('.localhost'):
             return m[0]
+        if scheme == 'https':
+            if not in_world(host):
+                return m[0]
+            return f'http://{host}.https{port if port and port != "443" else ""}.localhost:{serve_port}'
         return f'http://{host}{f".port{port}" if port and port != "80" else ""}.localhost:{serve_port}'
     return WORLD_URL.sub(url, text)
 
@@ -297,8 +315,8 @@ def to_browser(text):
 def from_browser(text):
     """The other way, for Origin and Referer."""
     def url(m):
-        site = world_site(f'{m[1]}:{serve_port}')
-        return f'http://{site[0]}{f":{site[1]}" if site[1] != 80 else ""}'
+        name, port, tls = world_site(f'{m[1]}:{serve_port}')
+        return f'{"https" if tls else "http"}://{name}{f":{port}" if port != (443 if tls else 80) else ""}'
     return re.sub(rf'http://([A-Za-z0-9.-]+\.localhost):{serve_port}', url, text)
 
 
@@ -309,6 +327,27 @@ main{{max-width:36rem;margin:18vh auto 0;padding:0 1.5rem}} .icon{{font-size:3re
 .why{{color:#70757a;font-size:.85rem;margin-top:2rem}}</style></head><body><main><div class="icon">&#9888;</div>
 <h1>This site can't be reached</h1><p><b>{site}</b> didn't answer on port {port}, as seen from the bastion.</p>
 <p>Is the name right? Is the host up, and is something listening?</p><p class="why">From the bastion's proxy: {why}</p></main></body></html>'''
+
+
+# An https site that the bastion wouldn't trust: like a browser's warning, with no way past it.
+UNTRUSTED = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy error</title><style>body{{margin:0;font:15px/1.6 system-ui,sans-serif;color:#3c4043;background:#fff}}
+main{{max-width:36rem;margin:18vh auto 0;padding:0 1.5rem}} .icon{{font-size:3rem;color:#d93025}} h1{{font-size:1.6rem;font-weight:500;margin:.5rem 0}}
+.why{{color:#70757a;font-size:.85rem;margin-top:2rem}}</style></head><body><main><div class="icon">&#9888;</div>
+<h1>Your connection is not private</h1><p>The certificate <b>{site}</b> presented can't be trusted, so this isn't a secure connection to it.</p>
+<p class="why">NET::ERR_CERT_INVALID, as the bastion sees it: {why}</p></main></body></html>'''
+trust = {'at': 0, 'ctx': None}
+
+
+def tls_context():
+    """What the bastion trusts (its CA bundle, which has the world's own CAs), fetched now and then."""
+    if time.time() - trust['at'] > 60:
+        ctx = ssl.create_default_context()
+        pem = incus('exec', read('bastion'), '--', 'cat', '/etc/ssl/certs/ca-certificates.crt').stdout if read('bastion') else ''
+        if 'BEGIN CERTIFICATE' in pem:
+            ctx = ssl.create_default_context(cadata=pem)
+        trust.update(at=time.time(), ctx=ctx)
+    return trust['ctx']
 
 
 def tunnel(site, port):
@@ -328,16 +367,20 @@ def tunnel(site, port):
 
 
 class Learner(Handler):
-    def browse(self, site, port):
+    def browse(self, site, port, tls=False):
         # Other sites can link here, but not post: a cross-site request has an Origin that isn't ours.
         origin = self.headers.get('Origin')
         if self.command not in ('GET', 'HEAD') and origin and not world_site(origin.split('//')[-1]) and \
                 origin.split('//')[-1].split(':')[0] not in self.names:
             return self.send({'error': 'forbidden'}, code=403)
         headers = {k: from_browser(v) for k, v in self.headers.items() if k.lower() not in HOP | {'host'}}
-        headers['Host'] = site if port == 80 else f'{site}:{port}'
+        headers['Host'] = site if port == (443 if tls else 80) else f'{site}:{port}'
         try:
             s = tunnel(site, port)
+            if tls:
+                s = tls_context().wrap_socket(s, server_hostname=site)
+        except ssl.SSLCertVerificationError as e:
+            return self.send(UNTRUSTED.format(site=html.escape(site), why=html.escape(e.verify_message or str(e))), 'text/html', 502)
         except OSError as e:
             return self.send(UNREACHABLE.format(site=html.escape(site), port=port, why=html.escape(str(e))), 'text/html', 502)
         if self.headers.get('Upgrade'):  # a websocket: hand over the request, then copy both ways

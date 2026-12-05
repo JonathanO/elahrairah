@@ -17,17 +17,21 @@ chat += 'back Sam Oh, it works again!\n'
 assert said(100, [(150, 'back')], 1000) == ['Down?', 'Oh, it works again!']
 assert said(100, [(150, 'back'), (300, 'pass')], 1000) == ['Down?', 'Oh, it works again!', 'Back! Thanks.']
 # Browsing the world through *.localhost.
-assert game.world_site('shop.example.localhost:7000') == ('shop.example', 80)
-assert game.world_site('db1.port8080.localhost:7000') == ('db1', 8080)
-assert game.world_site('10.1.2.3.localhost') == ('10.1.2.3', 80)
+assert game.world_site('shop.example.localhost:7000') == ('shop.example', 80, False)
+assert game.world_site('db1.port8080.localhost:7000') == ('db1', 8080, False)
+assert game.world_site('10.1.2.3.localhost') == ('10.1.2.3', 80, False)
+assert game.world_site('www.example.https.localhost:7000') == ('www.example', 443, True)
+assert game.world_site('db1.https8443.localhost:7000') == ('db1', 8443, True)
 assert game.world_site('localhost:7000') is None and game.world_site('evil.com') is None and game.world_site(None) is None
 page = ('<a href="http://shop.example/x?y=1">http://shop.example/</a> <img src=\'http://db1:8080/i\'> url(http://web1/a.png) '
-        '"http://localhost:7000/" "http://www.w3.org/2000/svg" "https://cdn.example/"')
+        '"http://localhost:7000/" "http://www.w3.org/2000/svg" "https://cdn.jsdelivr.net/x.js" "https://www.example/" "https://wiki:8443/a"')
 assert game.to_browser(page) == ('<a href="http://shop.example.localhost:7000/x?y=1">http://shop.example/</a> '  # the text stays
                                  '<img src=\'http://db1.port8080.localhost:7000/i\'> url(http://web1.localhost:7000/a.png) '
-                                 '"http://localhost:7000/" "http://www.w3.org/2000/svg" "https://cdn.example/"')
+                                 '"http://localhost:7000/" "http://www.w3.org/2000/svg" "https://cdn.jsdelivr.net/x.js" '
+                                 '"http://www.example.https.localhost:7000/" "http://wiki.https8443.localhost:7000/a"')
 assert game.from_browser('http://shop.example.localhost:7000/x') == 'http://shop.example/x'
 assert game.from_browser('http://db1.port8080.localhost:7000') == 'http://db1:8080'
+assert game.from_browser('http://www.example.https.localhost:7000/x') == 'https://www.example/x'
 
 # The world's alerts: posts, with or without an incident, and host actions that act as a host.
 import json, threading, time, urllib.error, urllib.request
