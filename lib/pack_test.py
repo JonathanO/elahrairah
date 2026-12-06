@@ -19,12 +19,14 @@ pack.build(f'{src}/demo', out)
 with tarfile.open(out) as t:
     names = t.getnames()
     everything = b''.join(t.extractfile(m).read() for m in t.getmembers() if m.isfile())
-assert sorted(names) == ['demo/c1/challenge.toml', 'demo/c1/secret', 'demo/world/hosts'], names
+c1 = pack.opaque('demo', 'c1')
+assert sorted(names) == [f'demo/{c1}/challenge.toml', f'demo/{c1}/secret', 'demo/world/hosts'], names
+assert b'c1' not in ''.join(names).replace(c1, '').encode()  # the id is nowhere in the names
 assert b'secret cause' not in everything and b'nginx' not in everything  # scrambled
 
 packs = tempfile.mkdtemp()
 assert pack.add(out, packs) == 'demo' and pack.add(out, packs) == 'demo'  # a second add replaces the first
-c = f'{packs}/demo/c1'
+c = f'{packs}/demo/{c1}'
 assert pack.read(c, 'chat') == '0 Sam Down?\n' and pack.read(c, 'hints/1.md') == 'Look at nginx.\n'
 assert pack.read(c, 'solution/solve.sh') is None and pack.read(c, '.notes') is None
 dest = tempfile.mkdtemp()
@@ -37,7 +39,7 @@ import http.server, threading
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *b: None})(*a, directory=src))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 web = tempfile.mkdtemp()
-assert pack.add(f'http://127.0.0.1:{srv.server_port}/demo.warren', web) == 'demo' and os.path.isfile(f'{web}/demo/c1/secret')
+assert pack.add(f'http://127.0.0.1:{srv.server_port}/demo.warren', web) == 'demo' and os.path.isfile(f'{web}/demo/{c1}/secret')
 srv.shutdown()
 
 # Library components the world uses are bundled; the pack's own and the framework's aren't.
@@ -80,11 +82,17 @@ def ids(**kw):
     with tarfile.open(out) as t:
         names = t.getnames()
     assert 'demo/world/hosts' in names
-    assert sorted(n.split('/')[1] for n in names if n.endswith('/secret')) == sorted(built)
+    assert sorted(n.split('/')[1] for n in names if n.endswith('/secret')) == sorted(pack.opaque('demo', b) for b in built)
     return sorted(built)
 
 
 assert ids() == ['c1', 'c2', 'd1']
+# Without an `order`, the list goes by name; a built pack's names are opaque, so it gets an order that keeps the place.
+open(f'{src}/demo/c2/challenge.toml', 'a').write('order = 3\n')
+pack.build(f'{src}/demo', out, fw, lib, exclude=['c1'])
+with tarfile.open(out) as t:
+    card = lambda c: t.extractfile(f"demo/{pack.opaque('demo', c)}/challenge.toml").read().decode()
+    assert 'order = 3' in card('c2') and card('c2').count('order') == 1 and 'order = 1000001' in card('d1')  # c1 held back: d1 keeps its place
 assert ids(include=['c*']) == ['c1', 'c2'] and ids(exclude=['c2']) == ['c1', 'd1']
 assert ids(include=['c*', 'd1'], exclude=['c1']) == ['c2', 'd1']
 for bad in ({'include': ['nope']}, {'exclude': ['typo*']}, {'include': ['c1'], 'exclude': ['c*']}):

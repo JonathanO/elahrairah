@@ -45,7 +45,7 @@ Then `warren up mypack` (details in `up.log` in the state directory, `~/.local/s
 
 ## An incident, step by step
 
-An incident is a directory in the pack. Its name is its id, and only you see it: name it after the cause if you like (`warren list --ids` shows them; learners see a number and the title). Here's `basics/web-down`, in the order to write it.
+An incident is a directory in the pack. Its name is its id, and only you see it: name it after the cause if you like (`warren list --ids` shows them; learners see a number and the title, and a built pack replaces each id with an opaque name). Here's `basics/web-down`, in the order to write it.
 
 ### challenge.toml
 

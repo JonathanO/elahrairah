@@ -2,7 +2,7 @@
 """Built packs: a pack as one file for learners (warren pack build, warren pack add).
 
 The library components its world uses go in too, as the pack's own components/, so a learner needs only
-the framework. Each challenge keeps challenge.toml readable (its title, level, tier, order); everything else (break, check, chat,
+the framework. Each challenge's directory gets an opaque name in place of its id, and keeps challenge.toml readable (its title, level, tier, order); everything else (break, check, chat,
 hints, postmortem, its files) goes into one `secret` file, scrambled, and solution/ is left out: learners never need
 it. warren unpacks a challenge's secret into a private temporary directory only while it runs it.
 
@@ -38,6 +38,12 @@ def unscramble(blob):
 
 def xor(a, b):
     return (int.from_bytes(a, 'big') ^ int.from_bytes(b, 'big')).to_bytes(len(a), 'big') if a else b''
+
+
+def opaque(pack, cid):
+    """A challenge's directory name in a built pack: its id can name the cause, so learners get this instead.
+    The same for every build of the pack, so what's solved is still known after a newer one is added."""
+    return 'i' + hashlib.sha256(f'elahrairah id {pack}/{cid}'.encode()).hexdigest()[:10]
 
 
 def skipped(name):
@@ -90,6 +96,11 @@ def build(pack, out, framework=None, library=None, include=(), exclude=()):
             raise ValueError(f'no incident matches {pat}')
     wanted = lambda i: any(fnmatch.fnmatchcase(i, p) for p in include or ('*',)) and \
         not any(fnmatch.fnmatchcase(i, p) for p in exclude)
+    # The list's order goes by name where there's no `order`, and the names are about to go: those challenges
+    # get an order that keeps their place, after every numbered one (counted over the whole pack, so holding
+    # some back doesn't move the rest).
+    has_order = lambda f: re.search(r'^order *= *\d', open(f).read(), re.M)
+    unordered = sorted(os.path.basename(os.path.dirname(f)) for f in challenge_files(pack) if not has_order(f))
     built = []
     pack = os.path.abspath(pack)
     name = os.path.basename(pack)
@@ -111,11 +122,16 @@ def build(pack, out, framework=None, library=None, include=(), exclude=()):
                 if not wanted(os.path.basename(d)):
                     continue
                 built.append(os.path.basename(d))
-                t.add(os.path.join(d, 'challenge.toml'), os.path.join(name, rel, 'challenge.toml'))
+                cid = os.path.basename(d)
+                rel = os.path.normpath(os.path.join(os.path.dirname(rel), opaque(name, cid)))
+                card = open(os.path.join(d, 'challenge.toml'), 'rb').read()
+                if cid in unordered:
+                    card = card.rstrip(b'\n') + f'\norder = {1000000 + unordered.index(cid)}\n'.encode()
                 blob = scramble(tar_dir(d, '', exclude={'challenge.toml'}))
-                info = tarfile.TarInfo(os.path.join(name, rel, 'secret'))
-                info.size, info.mode = len(blob), 0o644
-                t.addfile(info, io.BytesIO(blob))
+                for f, data in (('challenge.toml', card), ('secret', blob)):
+                    info = tarfile.TarInfo(os.path.join(name, rel, f))
+                    info.size, info.mode = len(data), 0o644
+                    t.addfile(info, io.BytesIO(data))
                 continue
             for f in sorted(files):
                 if not skipped(f):
