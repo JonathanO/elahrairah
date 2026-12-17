@@ -65,7 +65,7 @@ warren also needs bash 4.4 or later (every current distribution has it).
 sudo usermod -aG incus-admin $USER
 ```
 
-Log out and in again (or `newgrp incus-admin` in the terminal you'll use) so the group takes effect. Check with `incus list`: no permission error means you're in.
+Log out and in again (or `newgrp incus-admin` in this terminal) so bare `incus` commands below work; check with `incus list` (no permission error means you're in). `warren` itself picks up the group automatically once you're in it, so you don't need `newgrp` for `./warren`.
 
 Being in `incus-admin` is as good as root on this machine, as for the `docker` group.
 

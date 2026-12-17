@@ -4,6 +4,15 @@
   { echo "warren: needs bash 4.4 or later (this is $BASH_VERSION); on a Mac, run it in the Linux VM: colima ssh" >&2; exit 1; }
 set -eu
 root=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+# Pick up incus-admin automatically once the user has been added to it, without needing newgrp or a re-login.
+if [[ -z ${WARREN_SG:-} && $(uname -s) == Linux ]] && (( EUID != 0 )) &&
+   [[ " $(id -nG) " != *" incus-admin "* && " $(id -nG "${USER:-$(id -un)}" 2>/dev/null) " == *" incus-admin "* ]] &&
+   sg incus-admin -c true </dev/null >/dev/null 2>&1; then
+  shopt -u patsub_replacement 2>/dev/null || true
+  sq="'" rep="'\\''" cmd="WARREN_SG=1 exec"
+  for a in "$root/warren" "$@"; do cmd+=" '${a//$sq/$rep}'"; done
+  exec sg incus-admin -c "$cmd"
+fi
 state=${XDG_STATE_HOME:-$HOME/.local/state}/elahrairah
 mkdir -p "$state"
 export ELAHRAIRAH=$root WARREN_TOOLS=$root/tools WARREN_STATE=$state INCUS_PROJECT=warren PATH=$HOME/.local/bin:$PATH
@@ -233,8 +242,25 @@ case $cmd in
     else echo "optional  warren serve: not running (warren up starts it; without it the world can't reach the game)"; fi
     have incus missing "https://linuxcontainers.org/incus/docs/main/installing/"
     if command -v incus >/dev/null; then
-      if incus project list >/dev/null 2>&1 </dev/null; then echo "ok        incus access"
-      else echo "missing   incus access: add yourself to the incus-admin group, then log in again"; ok=1; fi
+      if incus project list >/dev/null 2>&1 </dev/null; then
+        echo "ok        incus access"
+        prof=$(incus profile show default --project default 2>/dev/null </dev/null || true)
+        if grep -qE '^[[:space:]]*path:[[:space:]]*/[[:space:]]*$' <<<"$prof" &&
+           grep -qE '^[[:space:]]*type:[[:space:]]*nic[[:space:]]*$' <<<"$prof"; then
+          echo "ok        incus setup"
+        else
+          echo "missing   incus setup: default profile needs a root disk and a network (run incus admin init: docs/install/linux.md)"
+          ok=1
+        fi
+        fw=()
+        grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null && fw+=(ufw)
+        systemctl is-active -q firewalld 2>/dev/null && fw+=(firewalld)
+        { systemctl is-active -q docker 2>/dev/null || [[ -S /var/run/docker.sock ]]; } && fw+=(docker)
+        ((${#fw[@]})) && echo "note      host firewall/docker (${fw[*]}): can block Incus container networking; if warren up fails on network, see docs/install/linux.md"
+      else
+        echo "missing   incus access: add yourself to the incus-admin group (sudo usermod -aG incus-admin \$USER)"
+        ok=1
+      fi
       if incus info 2>/dev/null </dev/null | grep -q '^ *driver:.*qemu'; then echo "ok        incus VMs"
       else echo "optional  incus VMs: Incus can't run VMs here (no KVM), so worlds with vm hosts won't start; see docs/install for your platform"; fi
     fi

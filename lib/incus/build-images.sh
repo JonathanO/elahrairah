@@ -24,18 +24,54 @@ echo "$prefix" > "$WARREN_STATE/image"
 # Incus can't build one, and container-only worlds still run.
 types=container
 for h in "${hosts[@]}"; do [[ ${type[$h]} == vm ]] && types="container vm"; done
+b=
+cleanup() { [[ -n $b ]] && incus delete -f "$b" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 for t in $types; do
   incus image info "$prefix-$t" >/dev/null 2>&1 && continue
   b=build-$sum-$t
+  incus delete -f "$b" >/dev/null 2>&1 || true
   incus launch images:debian/13 "$b" -q $([[ $t == vm ]] && echo --vm)
-  until incus exec "$b" -- true 2>/dev/null; do sleep 3; done
-  until incus exec "$b" -- getent hosts deb.debian.org >/dev/null 2>&1; do sleep 2; done
+  end=$((SECONDS + $([[ $t == vm ]] && echo 180 || echo 60)))
+  until incus exec "$b" -- true 2>/dev/null; do
+    ((SECONDS < end)) || { echo "build-images: $b ($t) didn't start in time" >&2; exit 1; }
+    sleep 2
+  done
+  end=$((SECONDS + $([[ $t == vm ]] && echo 45 || echo 30)))
+  until incus exec "$b" -- getent hosts deb.debian.org >/dev/null 2>&1; do
+    if ((SECONDS >= end)); then
+      ip=$(incus list "^$b\$" -f csv -c 4 | awk 'NR==1{print $1}')
+      net=$(incus profile show default 2>/dev/null | awk '/^[[:space:]]*network:/ {print $2; exit}')
+      br=${net:-incusbr0}
+      if [[ -z $ip ]]; then
+        echo "build-images: $b got no IPv4 address from Incus (bridge: $br)" >&2
+        [[ -n $net ]] || echo "  default profile has no network device: run \`incus admin init\` (docs/install/linux.md)" >&2
+      else
+        echo "build-images: $b got IP $ip on $br, but can't reach deb.debian.org" >&2
+      fi
+      if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
+        echo "  ufw is enabled: sudo ufw allow in on $br && sudo ufw route allow in on $br && sudo ufw route allow out on $br" >&2
+      fi
+      if systemctl is-active -q firewalld 2>/dev/null; then
+        echo "  firewalld is active: sudo firewall-cmd --zone=trusted --change-interface=$br --permanent && sudo firewall-cmd --reload" >&2
+      fi
+      if systemctl is-active -q docker 2>/dev/null || [[ -S /var/run/docker.sock ]]; then
+        echo "  docker is active (its FORWARD policy can cut Incus off)" >&2
+      fi
+      echo "  see docs/install/linux.md (Firewalls and Docker)" >&2
+      exit 1
+    fi
+    sleep 2
+  done
   incus file push "$lib/base.sh" "$b/tmp/base.sh" -q
   [[ -d $WARREN_WORLD/image ]] && incus file push -r -p "$WARREN_WORLD/image" "$b/tmp/image/" -q
   incus exec "$b" -- env PACKAGES="$packages" sh /tmp/base.sh
   incus stop "$b"
   incus publish "$b" --alias "$prefix-$t" --compression none -q
   incus delete "$b"
+  b=
 done
 
 # Old builds pile up (~1.5 GB a pair, every input change makes one): keep this one and the two newest others.

@@ -60,7 +60,7 @@ Follow the [Linux guide](linux.md) from step 2 to step 5, in your Ubuntu termina
 
 Two things are different on WSL:
 
-- **Logging in again** after `usermod`: close every Ubuntu window and run `wsl --shutdown` in PowerShell, then open Ubuntu again. (Or `newgrp incus-admin` in the terminal you'll use.)
+- **Logging in again** after `usermod`: close every Ubuntu window and run `wsl --shutdown` in PowerShell, then open Ubuntu again (or `newgrp incus-admin` for bare `incus` commands; `./warren` picks up the group automatically).
 - **Docker**: if you use Docker (Desktop, or Engine inside Ubuntu) and the test container in step 4 of the Linux guide can't reach the network, try the Docker fixes in its step 5 first.
 
 ## 4. Get the code, in Linux
