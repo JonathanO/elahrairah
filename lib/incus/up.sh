@@ -55,8 +55,9 @@ for h in "${hosts[@]}"; do
     d=${kv%%=*} d=${d#*.}
     case $kv in
       disk.*=*)
-        incus storage volume create default "$h-$d" --type=block size="${kv#*=}" -q
-        incus config device add "$h" "$d" disk pool=default source="$h-$d" -q ;;
+        : "${storage_pool:=$(pool)}"
+        incus storage volume create "$storage_pool" "$h-$d" --type=block size="${kv#*=}" -q
+        incus config device add "$h" "$d" disk pool="$storage_pool" source="$h-$d" -q ;;
       nic.*=*) incus config device add "$h" "$d" nic network="warren-${kv#*=}" name="$d" -q ;;
     esac
   done
@@ -175,19 +176,21 @@ for h in "${hosts[@]}"; do
   fi
 done
 
-# Kubernetes: the admin kubeconfig for warren's scripts, the pack's world/k8s/up.sh (add-ons, apps; with
-# KUBECONFIG set), and kubectl with the same kubeconfig for the learner on the bastion.
-rm -f "$WARREN_STATE/kubeconfig"
+# Kubernetes: the admin kubeconfig and kubectl (pulled from the control plane, so the host needs none)
+# for warren's scripts, the pack's world/k8s/up.sh (add-ons, apps; with KUBECONFIG set), and the bastion.
+rm -rf "$WARREN_STATE/kubeconfig" "$WARREN_STATE/bin"
 if [[ -n $k8s_cp ]]; then
   say "Kubernetes"
   # Just the API first: with K8S_CNI=none, nodes are Ready only once the pack's up.sh installs a CNI.
   k8s_wait api
   incus file pull "$k8s_cp/etc/kubernetes/admin.conf" "$WARREN_STATE/kubeconfig" -q
-  [[ -x $WARREN_WORLD/k8s/up.sh ]] && (cd "$WARREN_WORLD/k8s" && KUBECONFIG=$WARREN_STATE/kubeconfig ./up.sh)
+  mkdir -p "$WARREN_STATE/bin"
+  incus file pull "$k8s_cp/usr/bin/kubectl" "$WARREN_STATE/bin/kubectl" -q
+  chmod +x "$WARREN_STATE/bin/kubectl"
+  [[ -x $WARREN_WORLD/k8s/up.sh ]] && (cd "$WARREN_WORLD/k8s" && PATH="$WARREN_STATE/bin:$PATH" KUBECONFIG=$WARREN_STATE/kubeconfig ./up.sh)
   k8s_wait
   if [[ -n ${bastion:-} ]]; then
-    incus file pull "$k8s_cp/usr/bin/kubectl" "$WARREN_STATE/kubectl" -q
-    incus file push "$WARREN_STATE/kubectl" "$bastion/usr/local/bin/kubectl" --mode 0755 -q
+    incus file push "$WARREN_STATE/bin/kubectl" "$bastion/usr/local/bin/kubectl" --mode 0755 -q
     incus exec "$bastion" -- su learner -c 'mkdir -p ~/.kube && cat > ~/.kube/config' < "$WARREN_STATE/kubeconfig"
   fi
 fi

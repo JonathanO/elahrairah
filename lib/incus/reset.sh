@@ -9,5 +9,9 @@ world=$(for h in $order; do [[ $(opt "$h" component) == bastion ]] || echo "$h";
 incus stop -f $world 2>/dev/null || true
 for h in $world; do incus snapshot restore "$h" base & done
 for j in $(jobs -p); do wait "$j"; done  # each, so a failed restore stops the reset
-for v in $(volumes); do incus storage volume snapshot restore default "$v" base; done
+vols=$(volumes)
+if [[ -n $vols ]]; then
+  p=$(pool)
+  for v in $vols; do incus storage volume snapshot restore "$p" "$v" base; done
+fi
 "$lib/start.sh"

@@ -1,83 +1,64 @@
 # Installing on a Mac
 
-warren and Incus run in a Linux VM that [Colima](https://github.com/abiosoft/colima) makes and manages. You run warren inside that VM, and play in your Mac browser: Colima forwards `localhost` ports from the VM to the Mac.
-
-Tested: an M5 Pro with Colima and Incus; the basics world (containers). Kubernetes and other VM hosts on a Mac haven't been tried yet.
+warren and Incus run in a Debian 13 Linux VM managed by [Lima](https://lima-vm.io/). Once the VM is running, you run `./warren` directly from your Mac terminal (`warren` forwards into the VM automatically) and play in your Mac browser (Lima forwards `localhost` ports from the VM to your Mac).
 
 ## What you need
 
-- **Apple silicon M3 or later, and macOS 15 or later**, for worlds with VMs (Kubernetes, and packs that need them): only those can run a VM inside Colima's VM. On M1 and M2 Macs (and Intel Macs), only worlds made of containers can run, such as the basics world without `standard` (untried).
+- **Apple silicon M3 or later, and macOS 15 or later**, for worlds with VMs (Kubernetes, and packs that need them): only those can run nested VMs inside Lima's VM. On M1, M2, or Intel Macs, only container worlds can run, such as `basics` without `standard`.
 - [Homebrew](https://brew.sh/).
-- Memory and disk for the VM: about half your Mac's memory (at least 8 GB for VMs), and 100 GB or more of disk. Its disk can be made bigger later, not smaller.
+- Memory and disk for the VM: defaults in [lima.yaml](lima.yaml) are 4 CPUs, 8 GB RAM, and 100 GB disk (enough for `basics` including `standard`; override with `--cpus=6 --memory=16 --disk=150` on larger Macs or bigger packs).
 
-macOS's own bash (3.2) is too old for warren, which is one reason warren runs inside the VM.
-
-## 1. Install Colima and the Incus client
+## 1. Install Lima and get the code
 
 ```
-brew install colima incus git
-```
-
-Colima needs the Incus client on the Mac to set Incus up.
-
-Quit other VM-based tools you don't need while playing (Docker Desktop, Rancher Desktop): they take memory of their own.
-
-## 2. Make the VM
-
-On an M3 or later:
-
-```
-colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150
-```
-
-On an M1 or M2, leave out `--nested-virtualization` (untried).
-
-What the options do:
-
-| Option | |
-|---|---|
-| `--runtime incus` | Incus in the VM, set up with a storage pool and a network |
-| `--vm-type vz` | Apple's own virtualization, which nested virtualization needs |
-| `--nested-virtualization` | VMs inside the VM: Kubernetes nodes and packs' VM hosts |
-| `--network-address=false` | **Needed.** Without it, Colima gives an Incus VM its own address and turns off port forwarding, so `localhost:7000` is refused on the Mac. It can't be changed on an existing VM: `colima delete`, then start again |
-| `--cpu`, `--memory`, `--disk` | CPUs, GB of memory, GB of disk for the VM; change CPUs and memory later with `colima stop` and `colima start` with new values |
-
-Check Incus answers, from the Mac: `incus list` (an empty table is right). `incus storage list` shows the pool Colima made; with the `dir` driver, resets are slower than with `btrfs` or `zfs`, but work.
-
-## 3. Get the code
-
-On the Mac, in your home directory (Colima shares it with the VM, at the same path):
-
-```
+brew install lima git
 cd ~
 git clone https://github.com/JonathanO/elahrairah.git
+cd elahrairah
 ```
+
+Keep the clone inside your Mac home directory: Lima shares `~` with the VM at the same path, so `./warren` finds the same files on both sides, and you can edit files on your Mac with any editor.
 
 Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
-Edit files on the Mac with anything you like; the VM sees the changes.
+Quit other VM-based tools you don't need while playing (Docker Desktop, Rancher Desktop): they take memory of their own.
 
-## 4. Into the VM
+## 2. Start the VM
+
+On an M3 or later (macOS 15+):
 
 ```
-colima ssh
-cd /Users/<you>/elahrairah
+limactl start --name=warren docs/install/lima.yaml
+```
+
+On an M1, M2, or Intel Mac (containers only):
+
+```
+limactl start --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
+```
+
+This downloads Debian 13, installs Zabbly's Incus and `btrfs-progs`, sets up a 60 GiB `btrfs` pool and `incusbr0` bridge, and adds your user to `incus-admin`. The first start takes a few minutes.
+
+## 3. Check and play
+
+Still in your Mac terminal, in `~/elahrairah`:
+
+```
 ./warren doctor
+./warren up basics
 ```
 
-Your Mac home is at the same path in the VM; `~` in the VM is a different home, the VM's own (warren keeps its state there).
+`./warren` sees the running Lima `warren` VM and runs inside it automatically (you don't need `limactl shell`, and you don't need `kubectl` installed). Open **`http://localhost:7000/` in your Mac browser**, and `./warren shell` opens the bastion.
 
-Run warren only in the VM. On the Mac itself, the `incus` client reaches Colima's Incus, so some commands seem to work, but others fail quietly (an incident starts and the chat never says anything), and the world can't reach `warren serve`. `warren doctor` on the Mac says so.
+World sites open as `http://wiki.localhost:7000/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
 
-Every line should say `ok`, including `incus VMs` on an M3 or later. If `python3` or `git` is missing in the VM: `sudo apt-get install -y python3 git`. `kubectl` is only for some packs (the basics world's `standard` tier is one); install the Linux arm64 one inside the VM from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play them.
+## Living with Lima
 
-## 5. Play
+- `limactl stop warren` stops the VM and the world in it; `limactl start warren` brings them back. Then `./warren reset` starts the game's page again and resets any stopped hosts.
+- `limactl shell warren` opens a shell inside the Linux VM itself if you ever want to run `incus` directly.
+- `limactl delete warren` removes the VM and everything in it, Incus included (and added packs: `warren pack add` them again). The clone in your Mac home directory stays.
+- `limactl list` shows the VM's status, CPUs, memory, and disk.
 
-Now [the first run](README.md#first-run), in a `colima ssh` session. Open **`http://localhost:7000/` in your Mac browser**. World sites open as `http://wiki.localhost:7000/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
+## Using Colima instead
 
-## Living with Colima
-
-- `colima stop` stops the VM and the world in it; `colima start` (no options needed the second time) brings them back. Then `./warren reset` (inside the VM) starts the game's page again, and fixes hosts that are stopped or look wrong.
-- `colima delete` removes the VM and everything in it, Incus included (and the packs you added: `pack add` them again). The clone in your home directory stays.
-- If `localhost:7000` is refused on the Mac while `warren serve` is running in the VM, the VM was probably made without `--network-address=false`: `colima delete` and start again with it.
-- `colima status` shows the VM's settings; `colima list` its CPUs, memory and disk.
+If you already use Colima with Incus (`colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150`), `./warren` also detects a running Colima VM and forwards into it automatically (note `--network-address=false` is required so `localhost:7000` is forwarded to the Mac).

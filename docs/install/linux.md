@@ -4,6 +4,17 @@ You need a 64-bit Linux with systemd, sudo, and these steps: Incus from a packag
 
 Tested: Debian 13 with Incus 7.7 from Zabbly (these steps, word for word, then `warren up` and `warren test`); Ubuntu 22.04 with Incus 7.5 from Zabbly, under WSL (everything, including Kubernetes). Other distributions' own Incus packages should work but haven't been tried; neither has the Incus 6.0 LTS series.
 
+## Quick setup (Debian 12/13 and Ubuntu 22.04–26.04)
+
+```
+git clone https://github.com/JonathanO/elahrairah.git
+cd elahrairah
+./tools/setup-linux.sh
+./warren doctor
+```
+
+`setup-linux.sh` runs steps 2–4 below (Zabbly's Incus packages with key fingerprint verification, `btrfs-progs`, adding your user to `incus-admin`, and initializing Incus with a 60 GiB btrfs pool if not already configured). If you prefer to run the steps by hand, or are on another distribution, follow them below.
+
 ## 1. Check for KVM (for VMs)
 
 Worlds made of containers run anywhere. Worlds with VMs (the standard tier's Kubernetes nodes, and packs that need a real kernel or disk) need hardware virtualization:
@@ -71,7 +82,7 @@ Being in `incus-admin` is as good as root on this machine, as for the `docker` g
 
 ## 4. Set Incus up
 
-A new Incus needs a storage pool and a network. warren expects the pool to be called `default`, and the default profile to give each instance a root disk there and a NIC on a bridge. This sets that up, with a 60 GiB btrfs pool in a file under `/var/lib/incus` (btrfs makes the snapshots behind every reset fast; it only takes up the space it uses):
+A new Incus needs a storage pool and a network. warren uses whichever pool the `default` profile's root disk points at, and expects a NIC on a bridge. This sets that up, with a 60 GiB btrfs pool in a file under `/var/lib/incus` (btrfs makes the snapshots behind every reset fast; it only takes up the space it uses):
 
 ```
 cat <<EOF | incus admin init --preseed
@@ -100,7 +111,7 @@ profiles:
 EOF
 ```
 
-Only on a new Incus: if you already use Incus and have a pool called `default`, keep yours. `dir` pools work too, but resets are slower. With a spare disk or partition, a pool on it is faster than a file: see Incus's [storage pages](https://linuxcontainers.org/incus/docs/main/howto/storage_pools/).
+Only on a new Incus: if you already use Incus and have a pool and bridge in your `default` profile, keep yours. `dir` pools work too, but resets are slower. With a spare disk or partition, a pool on it is faster than a file: see Incus's [storage pages](https://linuxcontainers.org/incus/docs/main/howto/storage_pools/).
 
 Check it works:
 
@@ -130,7 +141,7 @@ cd elahrairah
 ./warren doctor
 ```
 
-Every line should say `ok`. `kubectl` is optional: some packs' Kubernetes setup runs it on your machine, as the basics pack's standard world does; install it from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play those.
+Every line should say `ok` (if `ufw`, `firewalld`, or `docker` is active, doctor notes it — see step 5 if networking fails). You don't need `kubectl` installed on the host: `warren` pulls it from the cluster automatically.
 
 Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 

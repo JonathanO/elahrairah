@@ -1,0 +1,112 @@
+# Lima VM template for running elahrairah (Incus + warren) on macOS.
+#
+# Apple silicon M3+ (macOS 15+, supports VMs & Kubernetes):
+#   limactl start --name=warren docs/install/lima.yaml
+#
+# Apple silicon M1/M2 or Intel (container worlds only):
+#   limactl start --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
+#
+# For larger packs (override CPUs, memory, or disk):
+#   limactl start --name=warren --cpus=6 --memory=16 --disk=150 docs/install/lima.yaml
+
+vmType: "vz"
+
+# Full Debian 13 generic images (not genericcloud, which strips btrfs and kvm modules).
+images:
+  - location: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
+    arch: "x86_64"
+  - location: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.qcow2"
+    arch: "aarch64"
+
+nestedVirtualization: true
+
+cpus: 4
+memory: "8GiB"
+disk: "100GiB"
+
+mounts:
+  - location: "~"
+    writable: true
+
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+      if ! command -v incus >/dev/null 2>&1; then
+        apt-get update -qq
+        apt-get install -y -qq curl gpg
+        key=$(mktemp)
+        trap 'rm -f "$key"' EXIT
+        curl -fsSL https://pkgs.zabbly.com/key.asc -o "$key"
+        fpr=$(gpg --show-keys --with-colons "$key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')
+        if [ "$fpr" != "4EFC590696CB15B87C73A3AD82CC8797C838DCFD" ]; then
+          echo "Zabbly GPG key fingerprint mismatch: $fpr" >&2
+          exit 1
+        fi
+        mkdir -p /etc/apt/keyrings
+        install -m 0644 "$key" /etc/apt/keyrings/zabbly.asc
+        . /etc/os-release
+        cat <<EOF > /etc/apt/sources.list.d/zabbly-incus-stable.sources
+      Enabled: yes
+      Types: deb
+      URIs: https://pkgs.zabbly.com/incus/stable
+      Suites: ${VERSION_CODENAME}
+      Components: main
+      Architectures: $(dpkg --print-architecture)
+      Signed-By: /etc/apt/keyrings/zabbly.asc
+      EOF
+        apt-get update -qq
+        apt-get install -y -qq incus btrfs-progs git python3
+      fi
+      prof=$(incus profile show default --project default 2>/dev/null || true)
+      if ! grep -qE '^[[:space:]]*path:[[:space:]]*/[[:space:]]*$' <<<"$prof" ||
+         ! grep -qE '^[[:space:]]*type:[[:space:]]*nic[[:space:]]*$' <<<"$prof"; then
+        incus admin init --preseed <<'EOF'
+      storage_pools:
+      - name: default
+        driver: btrfs
+        config:
+          size: 60GiB
+      networks:
+      - name: incusbr0
+        type: bridge
+        config:
+          ipv4.address: auto
+          ipv6.address: auto
+      profiles:
+      - name: default
+        devices:
+          root:
+            path: /
+            pool: default
+            type: disk
+          eth0:
+            name: eth0
+            network: incusbr0
+            type: nic
+      EOF
+      fi
+  - mode: user
+    script: |
+      #!/bin/bash
+      set -eu
+      sudo usermod -aG incus-admin "$USER"
+
+probes:
+  - description: "Incus is installed and initialized"
+    script: |
+      #!/bin/bash
+      set -eu
+      command -v incus >/dev/null
+      prof=$(sudo incus profile show default --project default)
+      grep -qE '^[[:space:]]*path:[[:space:]]*/[[:space:]]*$' <<<"$prof"
+      grep -qE '^[[:space:]]*type:[[:space:]]*nic[[:space:]]*$' <<<"$prof"
+    hint: |
+      Check provisioning logs with: limactl shell warren sudo cat /var/log/cloud-init-output.log
+
+message: |
+  The warren VM is ready. Run warren commands directly from your Mac terminal in your elahrairah checkout:
+    ./warren doctor
+    ./warren up basics

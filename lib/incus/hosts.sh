@@ -33,6 +33,17 @@ component_dir() {
 }
 networks() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ $kv == network=* || $kv == nic.*=* ]] && echo "${kv#*=}"; done; done | sort -u; }
 volumes() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ $kv == disk.*=* ]] && { kv=${kv#disk.}; echo "$h-${kv%%=*}"; }; done; done; }
+# The default storage pool, from the default profile's root disk (falls back to "default").
+pool() {
+  local p
+  p=$(incus profile show default --project default 2>/dev/null | awk '
+    /^[[:space:]]{2}[^[:space:]]+:/ { if (r && p) { print p; exit }; r=0; p="" }
+    /^[[:space:]]*path:[[:space:]]*\/[[:space:]]*$/ { r=1 }
+    /^[[:space:]]*pool:[[:space:]]*/ { p=$2 }
+    END { if (r && p) print p }
+  ')
+  echo "${p:-default}"
+}
 # The Kubernetes control plane, if the world has one (component=k8s, K8S_ROLE=control-plane).
 k8s_cp=
 for h in "${hosts[@]}"; do [[ $(opt "$h" component) == k8s && $(opt "$h" K8S_ROLE) == control-plane ]] && k8s_cp=$h; done
