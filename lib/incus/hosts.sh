@@ -32,7 +32,7 @@ component_dir() {
   echo "unknown component: $1" >&2; return 1
 }
 networks() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ $kv == network=* || $kv == nic.*=* ]] && echo "${kv#*=}"; done; done | sort -u; }
-volumes() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ $kv == disk.*=* ]] && { kv=${kv#disk.}; echo "$h-${kv%%=*}"; }; done; done; }
+volumes() { local h kv; for h in "${hosts[@]}"; do for kv in ${opts[$h]}; do [[ $kv == disk.*=* ]] && { kv=${kv#disk.}; echo "$h-${kv%%=*}"; }; done; done; return 0; }
 # The default storage pool, from the default profile's root disk (falls back to "default").
 pool() {
   local p
