@@ -9,14 +9,35 @@ lib=$(cd "$(dirname "$0")" && pwd)
 export INCUS_PROJECT=default  # images are shared from the default project
 
 packages=""
+declare -A comp_image_types=() comp_image_env=()
 for h in "${hosts[@]}"; do
   c=$(opt "$h" component)
   [[ -n $c ]] || continue
   d=$(component_dir "$c")
   [[ -f $d/packages ]] && packages+=" $(grep -v '^#' "$d/packages" | tr '\n' ' ')"
+  if [[ -f $d/image.sh ]]; then
+    comp_image_types[$c]="${comp_image_types[$c]:-} ${type[$h]} "
+    for kv in ${opts[$h]}; do
+      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*|tier=*|boot=*) ;; *) comp_image_env[$c]="${comp_image_env[$c]:-}"$'\n'"$kv" ;; esac
+    done
+  fi
 done
 packages=$(tr ' ' '\n' <<<"$packages" | sort -u | tr '\n' ' ')
-sum=$( { cat "$lib/base.sh"; echo "$packages"; [[ -d $WARREN_WORLD/image ]] && tar -C "$WARREN_WORLD/image" -cf - --sort=name --mtime=@0 .; } | sha256sum | cut -c1-8)
+comp_images=()
+for c in "${!comp_image_types[@]}"; do comp_images+=("$c"); done
+if ((${#comp_images[@]})); then
+  IFS=$'\n' comp_images=($(printf '%s\n' "${comp_images[@]}" | sort)); unset IFS
+fi
+sum=$( {
+  cat "$lib/base.sh"
+  echo "$packages"
+  for c in "${comp_images[@]}"; do
+    echo "component:$c:${comp_image_types[$c]}"
+    printf '%s\n' "${comp_image_env[$c]:-}" | sort -u
+    cat "$(component_dir "$c")/image.sh"
+  done
+  [[ -d $WARREN_WORLD/image ]] && tar -C "$WARREN_WORLD/image" -cf - --sort=name --mtime=@0 .
+} | sha256sum | cut -c1-8)
 prefix=warren-$sum
 echo "$prefix" > "$WARREN_STATE/image"
 
@@ -68,6 +89,14 @@ for t in $types; do
   incus file push "$lib/base.sh" "$b/tmp/base.sh" -q
   [[ -d $WARREN_WORLD/image ]] && incus file push -r -p "$WARREN_WORLD/image" "$b/tmp/image/" -q
   incus exec "$b" -- env PACKAGES="$packages" sh /tmp/base.sh
+  for c in "${comp_images[@]}"; do
+    [[ ${comp_image_types[$c]} == *" $t "* ]] || continue
+    cenv=()
+    while IFS= read -r kv; do [[ -n $kv ]] && cenv+=("$kv"); done < <(printf '%s\n' "${comp_image_env[$c]:-}" | sort -u)
+    incus file push "$(component_dir "$c")/image.sh" "$b/tmp/component-image.sh" -q
+    incus exec "$b" -- env "${cenv[@]}" sh /tmp/component-image.sh
+    incus exec "$b" -- rm -f /tmp/component-image.sh
+  done
   incus stop "$b"
   incus publish "$b" --alias "$prefix-$t" --compression none -q
   incus delete "$b"

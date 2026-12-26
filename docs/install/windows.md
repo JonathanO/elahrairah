@@ -54,16 +54,7 @@ wsl --shutdown
 
 and open Ubuntu again. Check: `systemctl is-system-running` says `running` or `degraded`, and `ls -l /dev/kvm` shows a device (no `/dev/kvm`: no VMs, see above).
 
-## 3. Install and set up Incus, inside Ubuntu
-
-Follow the [Linux guide](linux.md) from step 2 to step 5, in your Ubuntu terminal: Zabbly's packages, your user in `incus-admin`, and the storage pool and network.
-
-Two things are different on WSL:
-
-- **Logging in again** after `usermod`: close every Ubuntu window and run `wsl --shutdown` in PowerShell, then open Ubuntu again (or `newgrp incus-admin` for bare `incus` commands; `./warren` picks up the group automatically).
-- **Docker**: if you use Docker (Desktop, or Engine inside Ubuntu) and the test container in step 4 of the Linux guide can't reach the network, try the Docker fixes in its step 5 first.
-
-## 4. Get the code, in Linux
+## 3. Get the code and set up Incus, inside Ubuntu
 
 Clone into your Linux home directory, not onto a Windows drive (`/mnt/c/...`): there, Windows's git may convert line endings and break the scripts, file permissions are lost, and everything is slower.
 
@@ -71,16 +62,24 @@ Clone into your Linux home directory, not onto a Windows drive (`/mnt/c/...`): t
 cd ~
 git clone https://github.com/JonathanO/elahrairah.git
 cd elahrairah
+./tools/setup-linux.sh
 ./warren doctor
 ```
 
-Every line should say `ok` (`kubectl` is only for some packs; install the Linux one inside Ubuntu from [kubernetes.io](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) if you'll play them).
+`setup-linux.sh` installs Zabbly's Incus packages, adds your user to `incus-admin`, and initializes Incus (or follow steps 2–5 of the [Linux guide](linux.md) by hand).
+
+Two things are different on WSL:
+
+- **Logging in again** after `usermod`: close every Ubuntu window and run `wsl --shutdown` in PowerShell, then open Ubuntu again (or `newgrp incus-admin` for bare `incus` commands; `./warren` picks up the group automatically).
+- **Docker**: if you use Docker (Desktop, or Engine inside Ubuntu) and `warren up` reports container networking failing, try the Docker fixes in step 5 of the [Linux guide](linux.md).
+
+Every line of `./warren doctor` should say `ok`. You don't need `kubectl` installed on the host: `warren` pulls it from the cluster automatically.
 
 Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
 To edit files from Windows, open `\\wsl.localhost\Ubuntu-24.04\home\<you>` in Explorer, or `code .` in Ubuntu for VS Code.
 
-## 5. Play
+## 4. Play
 
 Now [the first run](README.md#first-run), in an Ubuntu terminal (Windows Terminal makes tabs easy). Open **`http://localhost:7000/` in your Windows browser**. World sites open as `http://wiki.localhost:7000/` and so on, in Edge, Chrome or Firefox.
 

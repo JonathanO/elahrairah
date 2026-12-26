@@ -13,7 +13,7 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 - [Linux](docs/install/linux.md)
 - [Windows](docs/install/windows.md) (WSL 2)
-- [Mac](docs/install/mac.md) (Colima)
+- [Mac](docs/install/mac.md) (Lima)
 
 [docs/install/README.md](docs/install/README.md) has what you need, the first run, updating, and what to do when something's wrong.
 
@@ -21,8 +21,7 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 ```
 ./warren doctor        # what's missing
-./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
-./warren up basics     # the examples' world; `warren up basics standard` adds Kubernetes
+./warren up basics     # fetches basics if needed, builds its world; `warren up basics standard` adds Kubernetes
 ./warren shell         # your workstation in the world, the bastion
 ```
 

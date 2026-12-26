@@ -4,7 +4,7 @@ warren runs worlds in [Incus](https://linuxcontainers.org/incus/), which only ru
 
 - **[Linux](linux.md)**: your own machine. Install Incus and go.
 - **[Windows](windows.md)**: Linux in WSL 2, with Incus inside it. Your Windows browser plays.
-- **[Mac](mac.md)**: Linux in a Colima VM, with Incus inside it. Your Mac browser plays.
+- **[Mac](mac.md)**: Linux in a Lima VM, with Incus inside it. You run `./warren` and play from your Mac.
 
 Each guide takes you from nothing to a running world. When it's done, carry on below.
 
@@ -24,14 +24,13 @@ The first `warren up` builds images and takes a few minutes. Later ones reuse th
 The guides end here, in a terminal on the Linux side, in your clone of elahrairah. Then:
 
 ```
-./warren doctor            # every line should say ok (kubectl is only for some packs)
-./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
-./warren up basics         # builds the basics world, and starts the game's page
+./warren doctor            # every line should say ok
+./warren up basics         # downloads the basics pack if needed, builds the world, and starts the game's page
 ```
 
 Then open **http://localhost:7000/** in your browser, and log in to the world with `./warren shell`.
 
-`pack add` installs the basics pack, built for players: its world, and its incidents with their answers scrambled. It carries the library components it needs, so elahrairah is the only repo you need to play.
+`up basics` fetches the built `basics` pack on first run (or run `./warren pack add basics` explicitly): its world, and its incidents with their answers scrambled. It carries the library components it needs, so elahrairah is the only repo you need to play.
 
 The page is `warren serve`, which `up` starts in the background. It's also the world's way out: the chat and vendor manuals on the bastion, and power strips and cloud consoles acting on the hosts. If it ever stops, `start` and `reset` start it again. The page starts with how to play. From the terminal instead:
 
@@ -54,7 +53,7 @@ The page is `warren serve`, which `up` starts in the background. It's also the w
 
 ```
 git pull
-./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren   # the newest basics, replacing yours
+./warren pack add basics   # the newest basics, replacing yours
 ./warren up basics
 ```
 
@@ -93,7 +92,7 @@ Then [docs/authoring.md](../authoring.md). `./warren test <id>` needs the source
 | `warren up`: "this world has VMs, and Incus can't run VMs here" | No KVM. Containers-only worlds still run. To fix: your platform's guide, under VMs. |
 | `warren up` hangs at "images", or hosts can't reach the network | Usually a firewall, or Docker installed on the same Linux: Incus's [firewall page](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/) says what to do for each. |
 | `warren up` fails | It prints the end of its log; the whole log is `~/.local/state/elahrairah/up.log`. `up` again starts from scratch. |
-| `http://localhost:7000/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Colima" in its guide. |
+| `http://localhost:7000/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
 | `http://localhost:7000/` loads, but `http://wiki.localhost:7000/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
 | A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Make room (`incus storage info default`), then `warren up` again. |
 | Anything else odd in the world | `./warren reset`. If that doesn't help, `./warren up`. |
