@@ -94,5 +94,5 @@ Then [docs/authoring.md](../authoring.md). `./warren test <id>` needs the source
 | `warren up` fails | It prints the end of its log; the whole log is `~/.local/state/elahrairah/up.log`. `up` again starts from scratch. |
 | `http://localhost:7000/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
 | `http://localhost:7000/` loads, but `http://wiki.localhost:7000/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
-| A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Make room (`incus storage info default`), then `warren up` again. |
+| A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Check free space (`./warren doctor`), make room, then `warren up` again. |
 | Anything else odd in the world | `./warren reset`. If that doesn't help, `./warren up`. |

@@ -16,9 +16,13 @@ for h in "${hosts[@]}"; do
   d=$(component_dir "$c")
   [[ -f $d/packages ]] && packages+=" $(grep -v '^#' "$d/packages" | tr '\n' ' ')"
   if [[ -f $d/image.sh ]]; then
-    comp_image_types[$c]="${comp_image_types[$c]:-} ${type[$h]} "
-    for kv in ${opts[$h]}; do
-      case $kv in cpu=*|memory=*|disk.*|nic.*|config.*|network=*|component=*|ssh=*|expose=*|tier=*|boot=*) ;; *) comp_image_env[$c]="${comp_image_env[$c]:-}"$'\n'"$kv" ;; esac
+    [[ ${comp_image_types[$c]:-} == *" ${type[$h]} "* ]] || comp_image_types[$c]="${comp_image_types[$c]:-} ${type[$h]} "
+    # Only hash and pass options the component's image.sh declares (`# image-env: VAR1 VAR2`), so
+    # per-host runtime options (like K8S_ROLE or K8S_MANAGED) don't bust the image cache.
+    img_vars=$(sed -n 's/^# *image-env: *//p' "$d/image.sh")
+    for v in $img_vars; do
+      val=$(opt "$h" "$v")
+      [[ -n $val ]] && comp_image_env[$c]="${comp_image_env[$c]:-}"$'\n'"$v=$val"
     done
   fi
 done
@@ -32,7 +36,7 @@ sum=$( {
   cat "$lib/base.sh"
   echo "$packages"
   for c in "${comp_images[@]}"; do
-    echo "component:$c:${comp_image_types[$c]}"
+    echo "component:$c:$(tr ' ' '\n' <<<"${comp_image_types[$c]}" | sort -u | tr '\n' ' ')"
     printf '%s\n' "${comp_image_env[$c]:-}" | sort -u
     cat "$(component_dir "$c")/image.sh"
   done

@@ -9,19 +9,26 @@ if [ "$(uname -s)" = Darwin ]; then
     case "$_self" in /*) ;; *) _self=$_dir/$_self ;; esac
   done
   _warren="$(cd "$(dirname "$_self")" && pwd)/$(basename "$_self")"
-  if command -v limactl >/dev/null 2>&1 &&
-     [ "$(limactl list warren --format '{{.Status}}' 2>/dev/null)" = Running ]; then
-    exec limactl shell --workdir "$PWD" warren "$_warren" "$@"
+  set -- "$_warren" "$@"
+  if [ -n "${ELAHRAIRAH_LIBRARY:-}" ]; then set -- "ELAHRAIRAH_LIBRARY=$ELAHRAIRAH_LIBRARY" "$@"; fi
+  if [ -n "${ELAHRAIRAH_PACKS:-}" ]; then set -- "ELAHRAIRAH_PACKS=$ELAHRAIRAH_PACKS" "$@"; fi
+  if [ -n "${ELAHRAIRAH_PACKS:-}${ELAHRAIRAH_LIBRARY:-}" ]; then set -- env "$@"; fi
+  _lima_status=""
+  if command -v limactl >/dev/null 2>&1; then
+    _lima_status=$(limactl list warren --format '{{.Status}}' 2>/dev/null)
+    if [ "$_lima_status" = Running ]; then
+      exec limactl shell --workdir "$PWD" warren "$@"
+    fi
   fi
   if command -v colima >/dev/null 2>&1 && colima status >/dev/null 2>&1; then
-    _cmd="cd '$(printf '%s' "$PWD" | sed "s/'/'\\\\''/g")' && exec '$(printf '%s' "$_warren" | sed "s/'/'\\\\''/g")'"
-    for _a in "$@"; do
-      _cmd="$_cmd '$(printf '%s' "$_a" | sed "s/'/'\\\\''/g")'"
-    done
-    exec colima ssh -- bash -lc "$_cmd"
+    exec colima ssh -- sh -c 'cd "$1" && shift && exec "$@"' _ "$PWD" "$@"
   fi
   echo "warren: on macOS, start the Linux VM first (see docs/install/mac.md):" >&2
-  echo "  limactl start --name=warren docs/install/lima.yaml" >&2
+  if [ -n "$_lima_status" ]; then
+    echo "  limactl start warren" >&2
+  else
+    echo "  limactl start --yes --name=warren docs/install/lima.yaml" >&2
+  fi
   exit 1
 fi
 (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) ||
@@ -269,7 +276,6 @@ case $cmd in
     # and the world reaches warren serve on the machine Incus runs on.
     case $(uname -s) in
       Linux) echo "ok        Linux" ;;
-      Darwin) echo "missing   Linux: this is macOS. Start the Linux VM (docs/install/mac.md)"; ok=1 ;;
       *) echo "missing   Linux: this is $(uname -s); warren runs on Linux (docs/install)"; ok=1 ;;
     esac
     if grep -qi microsoft /proc/version 2>/dev/null; then
@@ -297,8 +303,8 @@ case $cmd in
           ' <<<"$prof")
           pool=${pool:-default}
           free_gb=$(incus storage info "$pool" --bytes --project default 2>/dev/null </dev/null | awk '
-            /space used:/ { u=$NF }
-            /total space:/ { t=$NF }
+            /space used:/  { gsub(/[^0-9]/, "", $NF); u = $NF + 0 }
+            /total space:/ { gsub(/[^0-9]/, "", $NF); t = $NF + 0 }
             END { if (t > 0) printf "%d", (t - u) / 1073741824 }
           ')
           if [[ -n $free_gb ]]; then

@@ -10,10 +10,13 @@ V=${K8S_VERSION:-1.36} CNI=${K8S_CNI:-flannel}
 TOKEN=${K8S_TOKEN:-warren.0123456789abcdef}
 export DEBIAN_FRONTEND=noninteractive
 
-# Pre-installed into the VM base image by image.sh; fall back if built without it.
+# Packages are pre-installed into the VM base image by image.sh; fall back if built without it.
 command -v kubeadm >/dev/null 2>&1 || sh "$(dirname "$0")/image.sh"
+printf 'overlay\nbr_netfilter\n' > /etc/modules-load.d/k8s.conf
 modprobe overlay; modprobe br_netfilter
+printf 'net.ipv4.ip_forward=1\nnet.bridge.bridge-nf-call-iptables=1\n' > /etc/sysctl.d/k8s.conf
 sysctl -q --system
+systemctl enable -q containerd kubelet
 systemctl restart containerd
 # Small VMs: skip kubeadm's CPU and memory minimums.
 skip=--ignore-preflight-errors=Mem,NumCPU

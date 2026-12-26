@@ -28,13 +28,13 @@ Quit other VM-based tools you don't need while playing (Docker Desktop, Rancher 
 On an M3 or later (macOS 15+):
 
 ```
-limactl start --name=warren docs/install/lima.yaml
+limactl start --yes --name=warren docs/install/lima.yaml
 ```
 
 On an M1, M2, or Intel Mac (containers only):
 
 ```
-limactl start --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
+limactl start --yes --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
 ```
 
 This downloads Debian 13, installs Zabbly's Incus and `btrfs-progs`, sets up a 60 GiB `btrfs` pool and `incusbr0` bridge, and adds your user to `incus-admin`. The first start takes a few minutes.

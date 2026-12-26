@@ -1,12 +1,13 @@
 #!/bin/sh
+# image-env: K8S_VERSION K8S_CNI
 # Pre-install Kubernetes packages into the VM base image (run once by build-images.sh, reused by every
-# node and every `warren up`). install.sh falls back to running this if a node was built without it.
+# node and every `warren up`). Units are left disabled so non-k8s VMs in the same world stay clean;
+# install.sh enables them and applies kernel/sysctl settings on k8s nodes, and falls back to this script
+# if a node was built without it.
 set -eu
 V=${K8S_VERSION:-1.36} CNI=${K8S_CNI:-flannel}
 export DEBIAN_FRONTEND=noninteractive
 
-printf 'overlay\nbr_netfilter\n' > /etc/modules-load.d/k8s.conf
-printf 'net.ipv4.ip_forward=1\nnet.bridge.bridge-nf-call-iptables=1\n' > /etc/sysctl.d/k8s.conf
 apt-get update -qq
 apt-get install -y -qq containerd gpg >/dev/null
 containerd config default > /etc/containerd/config.toml
@@ -19,6 +20,7 @@ echo "deb [signed-by=/etc/apt/keyrings/k8s.gpg] https://pkgs.k8s.io/core:/stable
 apt-get update -qq
 apt-get install -y -qq kubelet kubeadm kubectl >/dev/null
 apt-mark hold kubelet kubeadm kubectl >/dev/null
+systemctl disable containerd kubelet >/dev/null 2>&1 || true
 case $CNI in
   cilium|cilium-l7)
     curl -fsSL "https://github.com/cilium/cilium-cli/releases/download/v0.20.1/cilium-linux-$(dpkg --print-architecture).tar.gz" | tar -xz -C /usr/local/bin ;;

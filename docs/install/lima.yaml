@@ -1,13 +1,13 @@
 # Lima VM template for running elahrairah (Incus + warren) on macOS.
 #
 # Apple silicon M3+ (macOS 15+, supports VMs & Kubernetes):
-#   limactl start --name=warren docs/install/lima.yaml
+#   limactl start --yes --name=warren docs/install/lima.yaml
 #
 # Apple silicon M1/M2 or Intel (container worlds only):
-#   limactl start --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
+#   limactl start --yes --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
 #
-# For larger packs (override CPUs, memory, or disk):
-#   limactl start --name=warren --cpus=6 --memory=16 --disk=150 docs/install/lima.yaml
+# For larger packs (override CPUs, memory, or disk; keep disk larger than the 60 GiB btrfs pool below):
+#   limactl start --yes --name=warren --cpus=6 --memory=16 --disk=150 docs/install/lima.yaml
 
 vmType: "vz"
 
@@ -60,6 +60,7 @@ provision:
         apt-get update -qq
         apt-get install -y -qq incus btrfs-progs git python3
       fi
+      systemctl enable --now incus.socket >/dev/null 2>&1 || true
       prof=$(incus profile show default --project default 2>/dev/null || true)
       if ! grep -qE '^[[:space:]]*path:[[:space:]]*/[[:space:]]*$' <<<"$prof" ||
          ! grep -qE '^[[:space:]]*type:[[:space:]]*nic[[:space:]]*$' <<<"$prof"; then

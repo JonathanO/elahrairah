@@ -5,6 +5,10 @@
 set -euo pipefail
 
 [[ $(uname -s) == Linux ]] || { echo "setup-linux.sh: Linux only (see docs/install/)" >&2; exit 1; }
+if [[ ! -d /run/systemd/system ]]; then
+  echo "setup-linux.sh: systemd is not running (Incus needs it; on WSL, enable systemd=true in /etc/wsl.conf and run wsl --shutdown)" >&2
+  exit 1
+fi
 [[ -r /etc/os-release ]] || { echo "setup-linux.sh: can't read /etc/os-release" >&2; exit 1; }
 . /etc/os-release
 case ${ID:-} in
@@ -17,6 +21,10 @@ target=${SUDO_USER:-$(id -un)}
 expected_fpr="4EFC590696CB15B87C73A3AD82CC8797C838DCFD"
 
 if ! command -v incus >/dev/null 2>&1; then
+  case ${VERSION_CODENAME:-} in
+    bookworm|trixie|jammy|noble|resolute) ;;
+    *) echo "setup-linux.sh: unsupported suite '${VERSION_CODENAME:-unknown}' for Zabbly Incus; install manually via docs/install/linux.md" >&2; exit 1 ;;
+  esac
   echo "==> Installing Zabbly Incus, btrfs-progs, git, and python3"
   as_root apt-get update -qq
   as_root apt-get install -y -qq curl gpg
@@ -43,7 +51,15 @@ EOF
   as_root apt-get update -qq
   as_root apt-get install -y incus btrfs-progs git python3
 else
-  echo "==> Incus is already installed ($(incus --version)); skipping package install"
+  echo "==> Incus is already installed ($(incus --version)); checking helper packages"
+  need=()
+  command -v mkfs.btrfs >/dev/null 2>&1 || need+=(btrfs-progs)
+  command -v git >/dev/null 2>&1 || need+=(git)
+  command -v python3 >/dev/null 2>&1 || need+=(python3)
+  if ((${#need[@]})); then
+    as_root apt-get update -qq
+    as_root apt-get install -y "${need[@]}"
+  fi
 fi
 
 if [[ $target != root ]] && [[ " $(id -nG "$target" 2>/dev/null) " != *" incus-admin "* ]]; then
