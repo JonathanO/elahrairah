@@ -48,9 +48,9 @@ Still in your Mac terminal, in `~/elahrairah`:
 ./warren up basics
 ```
 
-`./warren` sees the running Lima `warren` VM and runs inside it automatically (you don't need `limactl shell`, and you don't need `kubectl` installed). Open **`http://localhost:7000/` in your Mac browser**, and `./warren shell` opens the bastion.
+`./warren` sees the running Lima `warren` VM and runs inside it automatically (you don't need `limactl shell`, and you don't need `kubectl` installed). Open **`http://localhost:7080/` in your Mac browser**, and `./warren shell` opens the bastion.
 
-World sites open as `http://wiki.localhost:7000/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
+World sites open as `http://wiki.localhost:7080/` and so on; if those don't load in Safari, use Chrome or Firefox, which send `*.localhost` to your own machine.
 
 ## Living with Lima
 
@@ -61,4 +61,4 @@ World sites open as `http://wiki.localhost:7000/` and so on; if those don't load
 
 ## Using Colima instead
 
-If you already use Colima with Incus (`colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150`), `./warren` also detects a running Colima VM and forwards into it automatically (note `--network-address=false` is required so `localhost:7000` is forwarded to the Mac).
+If you already use Colima with Incus (`colima start --runtime incus --vm-type vz --nested-virtualization --network-address=false --cpu 6 --memory 16 --disk 150`), `./warren` also detects a running Colima VM and forwards into it automatically (note `--network-address=false` is required so `localhost:7080` is forwarded to the Mac).

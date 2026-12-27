@@ -44,7 +44,7 @@
 let st = {}, navHtml = '', chatHtml = '', jobKey = '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-// World addresses (http://wiki/) open through warren serve, as http://wiki.localhost:7000/ (see game.py).
+// World addresses (http://wiki/) open through warren serve, as http://wiki.localhost:7080/ (see game.py).
 const world = el => {
   for (const a of el.querySelectorAll('a[href^="http://"]')) {
     const u = new URL(a.href);

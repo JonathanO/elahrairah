@@ -81,7 +81,7 @@ To edit files from Windows, open `\\wsl.localhost\Ubuntu-24.04\home\<you>` in Ex
 
 ## 4. Play
 
-Now [the first run](README.md#first-run), in an Ubuntu terminal (Windows Terminal makes tabs easy). Open **`http://localhost:7000/` in your Windows browser**. World sites open as `http://wiki.localhost:7000/` and so on, in Edge, Chrome or Firefox.
+Now [the first run](README.md#first-run), in an Ubuntu terminal (Windows Terminal makes tabs easy). Open **`http://localhost:7080/` in your Windows browser**. World sites open as `http://wiki.localhost:7080/` and so on, in Edge, Chrome or Firefox.
 
 ## Living with WSL
 

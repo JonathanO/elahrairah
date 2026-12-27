@@ -145,4 +145,4 @@ Every line should say `ok` (if `ufw`, `firewalld`, or `docker` is active, doctor
 
 Writing packs of your own? Clone [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples) and [elahrairah-library](https://github.com/JonathanO/elahrairah-library) next to it too: see [Writing packs](README.md#writing-packs).
 
-Now [the first run](README.md#first-run). Your browser opens `http://localhost:7000/` on this machine.
+Now [the first run](README.md#first-run). Your browser opens `http://localhost:7080/` on this machine.

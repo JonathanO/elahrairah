@@ -28,7 +28,7 @@ The guides end here, in a terminal on the Linux side, in your clone of elahraira
 ./warren up basics         # downloads the basics pack if needed, builds the world, and starts the game's page
 ```
 
-Then open **http://localhost:7000/** in your browser, and log in to the world with `./warren shell`.
+Then open **http://localhost:7080/** in your browser, and log in to the world with `./warren shell`.
 
 `up basics` fetches the built `basics` pack on first run (or run `./warren pack add basics` explicitly): its world, and its incidents with their answers scrambled. It carries the library components it needs, so elahrairah is the only repo you need to play.
 
@@ -92,7 +92,7 @@ Then [docs/authoring.md](../authoring.md). `./warren test <id>` needs the source
 | `warren up`: "this world has VMs, and Incus can't run VMs here" | No KVM. Containers-only worlds still run. To fix: your platform's guide, under VMs. |
 | `warren up` hangs at "images", or hosts can't reach the network | Usually a firewall, or Docker installed on the same Linux: Incus's [firewall page](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/) says what to do for each. |
 | `warren up` fails | It prints the end of its log; the whole log is `~/.local/state/elahrairah/up.log`. `up` again starts from scratch. |
-| `http://localhost:7000/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
-| `http://localhost:7000/` loads, but `http://wiki.localhost:7000/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
+| `http://localhost:7080/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
+| `http://localhost:7080/` loads, but `http://wiki.localhost:7080/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
 | A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Check free space (`./warren doctor`), make room, then `warren up` again. |
 | Anything else odd in the world | `./warren reset`. If that doesn't help, `./warren up`. |

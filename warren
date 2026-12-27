@@ -15,13 +15,15 @@ if [ "$(uname -s)" = Darwin ]; then
   if [ -n "${ELAHRAIRAH_PACKS:-}${ELAHRAIRAH_LIBRARY:-}" ]; then set -- env "$@"; fi
   _lima_status=""
   if command -v limactl >/dev/null 2>&1; then
-    _lima_status=$(limactl list warren --format '{{.Status}}' 2>/dev/null)
+    _lima_status=$(limactl list --format '{{.Status}}' warren 2>/dev/null)
     if [ "$_lima_status" = Running ]; then
-      exec limactl shell --workdir "$PWD" warren "$@"
+      _lima_tty="--tty=false"
+      if [ -t 0 ] && [ -t 1 ]; then _lima_tty="--tty=true"; fi
+      exec limactl shell "$_lima_tty" --workdir "$PWD" warren "$@"
     fi
   fi
   if command -v colima >/dev/null 2>&1 && colima status >/dev/null 2>&1; then
-    exec colima ssh -- sh -c 'cd "$1" && shift && exec "$@"' _ "$PWD" "$@"
+    exec colima ssh -- "$@"
   fi
   echo "warren: on macOS, start the Linux VM first (see docs/install/mac.md):" >&2
   if [ -n "$_lima_status" ]; then
@@ -60,7 +62,7 @@ usage: warren <command> [args]
   down                         delete the world
   reset                        put the world back to its base state (and end any incident)
   list [--ids]                 list the incidents, numbered (--ids: and their ids, for pack authors)
-  serve [port]                 the game's web page (default port 7000) and the world's way out, in this terminal;
+  serve [port]                 the game's web page (default port 7080) and the world's way out, in this terminal;
                                up starts it in the background for you
   serve stop                   stop the one up started
   doctor                       check this machine has what warren needs
@@ -163,11 +165,11 @@ reset_world() {
 # warren serve: the game's page, and the world's way out (the bastion's chat and internet, host actions). up starts it
 # in the background, and start, reset and test start it again if it has stopped; down stops that one.
 serving() { (exec 3<>/dev/tcp/127.0.0.1/7002) 2>/dev/null; }  # its host actions listener, always on 7002
-serve_url() { echo "http://localhost:$(cat "$state/serve.port" 2>/dev/null || echo 7000)/"; }
+serve_url() { echo "http://localhost:$(cat "$state/serve.port" 2>/dev/null || echo 7080)/"; }
 ensure_serve() {  # [quiet]
   serving && return 0
-  echo 7000 > "$state/serve.port"
-  setsid python3 "$root/lib/game.py" serve 7000 </dev/null >>"$state/serve.log" 2>&1 &
+  echo 7080 > "$state/serve.port"
+  setsid python3 "$root/lib/game.py" serve 7080 </dev/null >>"$state/serve.log" 2>&1 &
   echo $! > "$state/serve.pid"
   local i
   for i in $(seq 50); do serving && break; sleep 0.1; done
@@ -266,7 +268,7 @@ case $cmd in
       echo "Your workstation: warren shell"
       exit 0
     fi
-    echo "${1:-7000}" > "$state/serve.port"
+    echo "${1:-7080}" > "$state/serve.port"
     rm -f "$state/serve.pid"
     exec python3 "$root/lib/game.py" serve "$@" ;;
   doctor)
