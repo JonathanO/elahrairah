@@ -13,7 +13,7 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 - [Linux](docs/install/linux.md)
 - [Windows](docs/install/windows.md) (WSL 2)
-- [Mac](docs/install/mac.md) (Colima)
+- [Mac](docs/install/mac.md) (Lima)
 
 [docs/install/README.md](docs/install/README.md) has what you need, the first run, updating, and what to do when something's wrong.
 
@@ -21,12 +21,11 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 ```
 ./warren doctor        # what's missing
-./warren pack add https://github.com/JonathanO/elahrairah-examples/releases/latest/download/basics.warren
-./warren up basics     # the examples' world; `warren up basics standard` adds Kubernetes
+./warren up basics     # fetches basics if needed, builds its world; `warren up basics standard` adds Kubernetes
 ./warren shell         # your workstation in the world, the bastion
 ```
 
-`up` also starts the game's web page, http://localhost:7000/: start there, for how to play, the incidents, the chat, checks and hints. (It's `warren serve`, run in the background; `warren down` stops it.) `./warren help` lists the same things for the terminal.
+`up` also starts the game's web page, http://localhost:7080/: start there, for how to play, the incidents, the chat, checks and hints. (It's `warren serve`, run in the background; `warren down` stops it.) `./warren help` lists the same things for the terminal.
 
 `warren pack add` takes a built pack (a `.warren` file, or a link to one) and installs it; a built pack carries its library components, so it needs nothing but this repo. Packs also come from checkouts: `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`), with components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). That's the way for pack authors, who need the source.
 

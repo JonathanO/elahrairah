@@ -6,8 +6,12 @@ lib=$(cd "$(dirname "$0")" && pwd)
 . "$lib/hosts.sh"
 incus stop $order
 for h in $order; do incus snapshot delete "$h" base 2>/dev/null || true; incus snapshot create "$h" base; done
-for v in $(volumes); do
-  incus storage volume snapshot delete default "$v" base 2>/dev/null || true
-  incus storage volume snapshot create default "$v" base
-done
+vols=$(volumes)
+if [[ -n $vols ]]; then
+  p=$(pool)
+  for v in $vols; do
+    incus storage volume snapshot delete "$p" "$v" base 2>/dev/null || true
+    incus storage volume snapshot create "$p" "$v" base
+  done
+fi
 "$lib/start.sh"

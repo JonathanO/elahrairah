@@ -7,8 +7,8 @@ vendor/ (the world's components' manuals), actions/<host> (a component's host ac
 `actions` file declares). Written here: posts (what the world has said in the chat, a JSON object a line),
 settings/<host>.json (what a component keeps across resets).
 
-`warren serve` listens three times: the learner's web page (localhost:7000, and the world's web sites as
-<name>.localhost:7000, through the bastion); the world's side
+`warren serve` listens three times: the learner's web page (localhost:7080, and the world's web sites as
+<name>.localhost:7080, through the bastion); the world's side
 (localhost:7001: the chat, the internet and MCP, read-only), which the bastion reaches as http://internet/;
 and host actions (localhost:7002), which only hosts whose component declares them can reach.
 """
@@ -262,14 +262,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-# Browsing the world: http://shop.example.localhost:7000/ is http://shop.example/ as the bastion sees it
+# Browsing the world: http://shop.example.localhost:7080/ is http://shop.example/ as the bastion sees it
 # (browsers send *.localhost to this machine, whatever their proxy settings), through the bastion's web
 # proxy (127.0.0.1:7099, a CONNECT tunnel per request). A port other than 80 is a label:
-# http://db1.port8080.localhost:7000/, and so is https: http://shop.example.https.localhost:7000/ is
+# http://db1.port8080.localhost:7080/, and so is https: http://shop.example.https.localhost:7080/ is
 # https://shop.example/, with the certificate checked against what the bastion trusts. Links to absolute
 # URLs in what comes back are rewritten to match.
 PROXY = 7099
-serve_port = 7000
+serve_port = 7080
 HOP = {'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding',
        'upgrade', 'accept-encoding', 'content-length'}
 # Quoted (href="...", url(...), a script's strings), so text on a page still says what the world says.
@@ -280,7 +280,7 @@ PRIVATE = ('.example', '.test', '.invalid', '.lan', '.internal', '.local', '.hom
 
 
 def world_site(host):
-    """('shop.example', 80, False) for the Host header shop.example.localhost:7000, ('db1', 8080, False) for
+    """('shop.example', 80, False) for the Host header shop.example.localhost:7080, ('db1', 8080, False) for
     db1.port8080.localhost, ('shop.example', 443, True) for shop.example.https.localhost (https on another
     port: .https8443); None when it isn't one."""
     h = (host or '').rsplit(':', 1)[0].lower()
@@ -795,4 +795,4 @@ if __name__ == '__main__':
     if cmd == 'chat':
         chat('-f' in args)
     elif cmd == 'serve':
-        serve(int(args[0]) if args else 7000)
+        serve(int(args[0]) if args else 7080)
