@@ -287,8 +287,6 @@ case $cmd in
       fi
     fi
     have python3 missing "install it from your distribution"
-    if serving; then echo "ok        warren serve: $(serve_url)"
-    else echo "optional  warren serve: not running (warren up starts it; without it the world can't reach the game)"; fi
     have incus missing "https://linuxcontainers.org/incus/docs/main/installing/"
     if command -v incus >/dev/null; then
       if incus project list >/dev/null 2>&1 </dev/null; then

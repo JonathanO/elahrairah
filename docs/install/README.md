@@ -92,7 +92,7 @@ Then [docs/authoring.md](../authoring.md). `./warren test <id>` needs the source
 | `warren up`: "this world has VMs, and Incus can't run VMs here" | No KVM. Containers-only worlds still run. To fix: your platform's guide, under VMs. |
 | `warren up` hangs at "images", or hosts can't reach the network | Usually a firewall, or Docker installed on the same Linux: Incus's [firewall page](https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/) says what to do for each. |
 | `warren up` fails | It prints the end of its log; the whole log is `~/.local/state/elahrairah/up.log`. `up` again starts from scratch. |
-| `http://localhost:7080/` doesn't load | Is `warren serve` running? `./warren doctor` says; `./warren reset` starts it (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
+| `http://localhost:7080/` doesn't load | Is `warren serve` running? `./warren reset` starts it if it has stopped (its log: `~/.local/state/elahrairah/serve.log`). On a Mac, see "Living with Lima" in its guide. |
 | `http://localhost:7080/` loads, but `http://wiki.localhost:7080/` doesn't | Your browser doesn't send `*.localhost` to your machine. Chrome, Edge and Firefox do. |
 | A host shows as ERROR in `incus list --project warren` | The storage pool is full: Incus pauses VMs that can't write. Check free space (`./warren doctor`), make room, then `warren up` again. |
 | Anything else odd in the world | `./warren reset`. If that doesn't help, `./warren up`. |
