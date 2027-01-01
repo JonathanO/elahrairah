@@ -5,7 +5,7 @@ A framework for break-fix incidents for platform engineers. Each incident runs i
 Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 
 - [elahrairah-library](https://github.com/JonathanO/elahrairah-library): components a world can include: the appliances and services a company buys or runs, configured per world, some with faults a scenario can switch on.
-- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): simple scenarios to start from.
+- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): a starter scenario pack (`basics`) to try out, and to learn the format from.
 
 ## Install
 
@@ -19,15 +19,17 @@ Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a
 
 ## Use
 
+Scenarios live in **packs** (a world plus its incidents): install any `.warren` pack with `warren pack add`, or write your own. To try the `basics` starter pack from [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples):
+
 ```
 ./warren doctor        # what's missing
-./warren up basics     # fetches basics if needed, builds its world; `warren up basics standard` adds Kubernetes
+./warren up basics     # fetches the basics pack from elahrairah-examples if needed; add `standard` for Kubernetes (needs more memory!)
 ./warren shell         # your workstation in the world, the bastion
 ```
 
 `up` also starts the game's web page, http://localhost:7080/: start there, for how to play, the incidents, the chat, checks and hints. (It's `warren serve`, run in the background; `warren down` stops it.) `./warren help` lists the same things for the terminal.
 
-`warren pack add` takes a built pack (a `.warren` file, or a link to one) and installs it; a built pack carries its library components, so it needs nothing but this repo. Packs also come from checkouts: `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`), with components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). That's the way for pack authors, who need the source.
+For any other pack, `./warren pack add <file|url>` installs a built `.warren` pack (carrying its library components, so it needs nothing but this repo), then `./warren up <pack>` starts its world. Packs also come from checkouts: `ELAHRAIRAH_PACKS` (colon-separated; default `../elahrairah-examples`), with components from the pack's `components/`, the framework's, then `ELAHRAIRAH_LIBRARY` (default `../elahrairah-library`). That's the way for pack authors, who need the source.
 
 If you use an AI agent, point it at the bastion, not a pack's checkout.
 
