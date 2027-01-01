@@ -330,6 +330,11 @@ case $cmd in
       if incus info 2>/dev/null </dev/null | grep -q '^ *driver:.*qemu'; then echo "ok        incus VMs"
       else echo "optional  incus VMs: Incus can't run VMs here (no KVM), so worlds with vm hosts won't start; see docs/install for your platform"; fi
     fi
+    if [[ -s /var/log/warren-provision.err ]]; then
+      echo "missing   VM setup failed (/var/log/warren-provision.err):"
+      sed 's/^/            /' /var/log/warren-provision.err
+      ok=1
+    fi
     exit $ok ;;
   shell)
     [[ -s $state/bastion ]] || die "this world has no bastion"

@@ -32,6 +32,14 @@ limactl start --yes --name=warren docs/install/lima.yaml
 
 This downloads Debian 13, installs Zabbly's Incus and `btrfs-progs`, sets up a 60 GiB `btrfs` pool and `incusbr0` bridge, and adds your user to `incus-admin`. The first start takes a few minutes.
 
+**Behind corporate TLS inspection?** Pass your root CA certificate(s) via Lima's `caCerts.files` (otherwise provisioning will fail when `curl` rejects the proxy's cert, which `./warren doctor` will report):
+
+```
+limactl start --yes --name=warren --set='.caCerts.files=["/path/to/your-ca.crt"]' docs/install/lima.yaml
+```
+
+(Or add `caCerts.files` globally in `~/.lima/_config/override.yaml` so every Lima VM trusts it.)
+
 (If you're trying container-only worlds on an unsupported M1, M2, or Intel Mac, add `--set='.nestedVirtualization=false'`.)
 
 ## 3. Check and play
