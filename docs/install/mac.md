@@ -4,7 +4,8 @@ warren and Incus run in a Debian 13 Linux VM managed by [Lima](https://lima-vm.i
 
 ## What you need
 
-- **Apple silicon M3 or later, and macOS 15 or later**, for worlds with VMs (Kubernetes, and packs that need them): only those can run nested VMs inside Lima's VM. On M1, M2, or Intel Macs, only container worlds can run, such as `basics` without `standard`.
+- **Apple silicon M3 or later, and macOS 15 or later.** Nested virtualization is required for Incus VMs (Kubernetes and packs with VM hosts).
+  - **M1, M2, and Intel Macs are not supported.** Apple only supports nested virtualization on M3+ with macOS 15+, so any world with even one VM host will refuse to start. (Untested: container-only worlds like `basics` without `standard` may run with `--set='.nestedVirtualization=false'`, otherwise use a Linux machine or remote Linux VM.)
 - [Homebrew](https://brew.sh/).
 - Memory and disk for the VM: defaults in [lima.yaml](lima.yaml) are 4 CPUs, 8 GB RAM, and 100 GB disk (enough for `basics` including `standard`; override with `--cpus=6 --memory=16 --disk=150` on larger Macs or bigger packs).
 
@@ -25,19 +26,13 @@ Quit other VM-based tools you don't need while playing (Docker Desktop, Rancher 
 
 ## 2. Start the VM
 
-On an M3 or later (macOS 15+):
-
 ```
 limactl start --yes --name=warren docs/install/lima.yaml
 ```
 
-On an M1, M2, or Intel Mac (containers only):
-
-```
-limactl start --yes --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
-```
-
 This downloads Debian 13, installs Zabbly's Incus and `btrfs-progs`, sets up a 60 GiB `btrfs` pool and `incusbr0` bridge, and adds your user to `incus-admin`. The first start takes a few minutes.
+
+(If you're trying container-only worlds on an unsupported M1, M2, or Intel Mac, add `--set='.nestedVirtualization=false'`.)
 
 ## 3. Check and play
 
