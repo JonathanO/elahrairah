@@ -1,9 +1,10 @@
 # Lima VM template for running elahrairah (Incus + warren) on macOS.
 #
-# Apple silicon M3+ (macOS 15+, supports VMs & Kubernetes):
+# Requires Apple silicon M3 or later with macOS 15+ (for nested virtualization / VMs & Kubernetes):
 #   limactl start --yes --name=warren docs/install/lima.yaml
 #
-# Apple silicon M1/M2 or Intel (container worlds only):
+# M1/M2 and Intel Macs are not supported (no nested virtualization; VM/Kubernetes worlds will not start).
+# Untested container-only workaround (e.g. `basics` small tier only):
 #   limactl start --yes --name=warren --set='.nestedVirtualization=false' docs/install/lima.yaml
 #
 # For larger packs (override CPUs, memory, or disk; keep disk larger than the 60 GiB btrfs pool below):
@@ -27,6 +28,20 @@ disk: "100GiB"
 mounts:
   - location: "~"
     writable: true
+
+portForwards:
+  # Silence systemd-resolved LLMNR (5355) bind warnings and keep warren's internal ports in the VM.
+  - guestIP: "0.0.0.0"
+    guestIPMustBeZero: false
+    guestPort: 5355
+    proto: any
+    ignore: true
+  - guestIP: "127.0.0.1"
+    guestPortRange: [7001, 7002]
+    ignore: true
+  - guestIP: "127.0.0.1"
+    guestPort: 7099
+    ignore: true
 
 provision:
   - mode: system
