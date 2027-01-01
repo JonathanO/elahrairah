@@ -26,7 +26,7 @@ Scenarios live in **packs** (a world plus its incidents): install any `.warren` 
 
 `up` starts the game's web page at http://localhost:7080/ — start there for how to play, the incidents, chat, checks and hints. `./warren help` lists the same commands for the terminal.
 
-To install any other `.warren` pack, run `./warren pack add <file|url>` and then `./warren up <pack>`. If you use an AI agent, point it at the bastion rather than your host machine.
+To install any other `.warren` pack, run `./warren pack add <file|url>` and then `./warren up <pack>`. If you use an AI agent, run it on the bastion rather than on your own machine (it has `~/AGENTS.md` and the in-world MCP server set up there).
 
 ## Writing scenarios
 
