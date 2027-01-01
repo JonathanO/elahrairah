@@ -1,11 +1,8 @@
 # elahrairah
 
-A framework for break-fix incidents for platform engineers. Each incident runs in a real world on your machine (Incus VMs and containers, optionally Kubernetes on them): colleagues tell you in chat that something's broken, and you get a bastion and a live system to fix. `warren check` grades the live world.
+Break-fix incident training for platform engineers. Each scenario pack runs a small company's infrastructure locally in Incus VMs and containers (optionally with Kubernetes): colleagues tell you in chat that something's broken, you log in to a bastion to diagnose and fix it, and `warren` grades the live system.
 
-Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
-
-- [elahrairah-library](https://github.com/JonathanO/elahrairah-library): components a world can include: the appliances and services a company buys or runs, configured per world, some with faults a scenario can switch on.
-- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): a starter scenario pack (`basics`) to try out, and to learn the format from.
+You can create and share your own scenario packs and components — see [Writing scenarios](#writing-scenarios).
 
 ## Install
 
@@ -35,7 +32,10 @@ If you use an AI agent, point it at the bastion, not a pack's checkout.
 
 ## Writing scenarios
 
-`docs/authoring.md` walks through writing a pack, from the world to a tested incident, and what makes one worth playing; `docs/design.md` is the reference for the world and challenge formats. `./warren test <id>` proves the check fails on the broken world and passes after the reference fix.
+- [elahrairah-library](https://github.com/JonathanO/elahrairah-library): components a world can include — the appliances and services a company buys or runs, configured per world, some with faults a scenario can switch on.
+- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): a starter scenario pack (`basics`) to try out, and to learn the format from.
+
+[docs/authoring.md](docs/authoring.md) walks through writing a pack, from the world to a tested incident, and what makes one worth playing; [docs/design.md](docs/design.md) is the reference for the world and challenge formats. `./warren test <id>` proves the check fails on the broken world and passes after the reference fix.
 
 To hand a pack to learners, `./warren pack build <pack>` writes it as one `.warren` file, with the library components its world uses, so learners need only elahrairah: the world and each incident's title in the clear, everything else about an incident (break, check, chat, hints, postmortem) scrambled, and no solutions. Scrambled, not encrypted: it keeps answers out of sight and out of a grep or an agent's reach, but a determined learner can still read anything `warren` runs on their machine.
 
