@@ -30,17 +30,19 @@ mounts:
     writable: true
 
 portForwards:
-  # Silence systemd-resolved LLMNR (5355) bind warnings and keep warren's internal ports in the VM.
+  # Forward only warren's web page (7080, or custom 7080-7098) and exposed world UIs (7100-7199),
+  # ignoring guest daemons (dnsmasq 53/67/547, systemd-resolved 5355, warren internal ports, etc.).
+  - guestIP: "127.0.0.1"
+    guestPortRange: [7080, 7098]
+    hostIP: "127.0.0.1"
+    hostPortRange: [7080, 7098]
+  - guestIP: "127.0.0.1"
+    guestPortRange: [7100, 7199]
+    hostIP: "127.0.0.1"
+    hostPortRange: [7100, 7199]
   - guestIP: "0.0.0.0"
     guestIPMustBeZero: false
-    guestPort: 5355
     proto: any
-    ignore: true
-  - guestIP: "127.0.0.1"
-    guestPortRange: [7001, 7002]
-    ignore: true
-  - guestIP: "127.0.0.1"
-    guestPort: 7099
     ignore: true
 
 provision:
