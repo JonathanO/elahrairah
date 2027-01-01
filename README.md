@@ -23,7 +23,7 @@ Scenarios live in **packs** (a world plus its incidents): install any `.warren` 
 
 ```
 ./warren doctor        # what's missing
-./warren up basics     # fetches the basics pack from elahrairah-examples if needed; `standard` adds Kubernetes
+./warren up basics     # fetches the basics pack from elahrairah-examples if needed; add `standard` for Kubernetes (needs more memory!)
 ./warren shell         # your workstation in the world, the bastion
 ```
 
