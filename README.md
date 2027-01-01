@@ -2,6 +2,8 @@
 
 Break-fix incident training for platform engineers. Each scenario pack runs a small company's infrastructure locally in Incus VMs and containers (optionally with Kubernetes): colleagues tell you in chat that something's broken, you log in to a bastion to diagnose and fix it, and `warren` grades the live system.
 
+You can create and share your own scenario packs and components — see [Writing scenarios](#writing-scenarios).
+
 ## Install
 
 Incus runs worlds, and Incus runs on Linux, so on Windows and a Mac it goes in a Linux VM. Step by step:
