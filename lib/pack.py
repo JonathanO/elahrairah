@@ -84,7 +84,7 @@ def safe_extract(t, dest):
         target = os.path.realpath(os.path.join(dest, m.name))
         if not (m.isfile() or m.isdir()) or os.path.commonpath([root, target]) != root:
             raise ValueError(f'unsafe entry in pack: {m.name}')
-    t.extractall(dest)
+    t.extractall(dest, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
 
 
 def build(pack, out, framework=None, library=None, include=(), exclude=()):
