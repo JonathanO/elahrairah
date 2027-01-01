@@ -30,17 +30,19 @@ mounts:
     writable: true
 
 portForwards:
-  # Silence systemd-resolved LLMNR (5355) bind warnings and keep warren's internal ports in the VM.
+  # Forward only warren's web page (7080, or custom 7080-7098) and exposed world UIs (7100-7199),
+  # ignoring guest daemons (dnsmasq 53/67/547, systemd-resolved 5355, warren internal ports, etc.).
+  - guestIP: "127.0.0.1"
+    guestPortRange: [7080, 7098]
+    hostIP: "127.0.0.1"
+    hostPortRange: [7080, 7098]
+  - guestIP: "127.0.0.1"
+    guestPortRange: [7100, 7199]
+    hostIP: "127.0.0.1"
+    hostPortRange: [7100, 7199]
   - guestIP: "0.0.0.0"
     guestIPMustBeZero: false
-    guestPort: 5355
     proto: any
-    ignore: true
-  - guestIP: "127.0.0.1"
-    guestPortRange: [7001, 7002]
-    ignore: true
-  - guestIP: "127.0.0.1"
-    guestPort: 7099
     ignore: true
 
 provision:
@@ -49,11 +51,27 @@ provision:
       #!/bin/bash
       set -euo pipefail
       export DEBIAN_FRONTEND=noninteractive
+      log=/var/log/warren-provision.log
+      err=/var/log/warren-provision.err
+      key=
+      rm -f "$err"
+      on_exit() {
+        rc=$?
+        rm -f "${key:-}"
+        if [ "$rc" -ne 0 ]; then
+          tail -n 20 "$log" > "$err"
+          if grep -qiE 'SSL certificate|certificate verify failed|unable to get local issuer' "$log"; then
+            printf '\nHint: TLS certificate error (corporate TLS inspection?). Pass your CA cert via Lima caCerts.files: see docs/install/mac.md\n' >> "$err"
+          fi
+          cat "$err" >&3
+        fi
+      }
+      exec 3>&2 >"$log" 2>&1
+      trap on_exit EXIT
       if ! command -v incus >/dev/null 2>&1; then
         apt-get update -qq
         apt-get install -y -qq curl gpg
         key=$(mktemp)
-        trap 'rm -f "$key"' EXIT
         curl -fsSL https://pkgs.zabbly.com/key.asc -o "$key"
         fpr=$(gpg --show-keys --with-colons "$key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')
         if [ "$fpr" != "4EFC590696CB15B87C73A3AD82CC8797C838DCFD" ]; then
@@ -109,18 +127,6 @@ provision:
       #!/bin/bash
       set -eu
       sudo usermod -aG incus-admin "$USER"
-
-probes:
-  - description: "Incus is installed and initialized"
-    script: |
-      #!/bin/bash
-      set -eu
-      command -v incus >/dev/null
-      prof=$(sudo incus profile show default --project default)
-      grep -qE '^[[:space:]]*path:[[:space:]]*/[[:space:]]*$' <<<"$prof"
-      grep -qE '^[[:space:]]*type:[[:space:]]*nic[[:space:]]*$' <<<"$prof"
-    hint: |
-      Check provisioning logs with: limactl shell warren sudo cat /var/log/cloud-init-output.log
 
 message: |
   The warren VM is ready. Run warren commands directly from your Mac terminal in your elahrairah checkout:

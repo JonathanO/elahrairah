@@ -330,12 +330,19 @@ case $cmd in
       if incus info 2>/dev/null </dev/null | grep -q '^ *driver:.*qemu'; then echo "ok        incus VMs"
       else echo "optional  incus VMs: Incus can't run VMs here (no KVM), so worlds with vm hosts won't start; see docs/install for your platform"; fi
     fi
+    if [[ -s /var/log/warren-provision.err ]]; then
+      echo "missing   VM setup failed (/var/log/warren-provision.err):"
+      sed 's/^/            /' /var/log/warren-provision.err
+      ok=1
+    fi
     exit $ok ;;
   shell)
     [[ -s $state/bastion ]] || die "this world has no bastion"
     [[ $(incus list "^$(cat "$state/bastion")\$" -c s -f csv 2>/dev/null) == RUNNING ]] ||
       die "the bastion is off. Turn it back on from whatever powers it (the game page's Web tab), or warren reset"
-    exec incus exec "$(cat "$state/bastion")" -- login -f learner ;;  # a real login: the motd, last login
+    term=()
+    [[ -n ${TERM:-} ]] && command -v infocmp >/dev/null && ! infocmp "$TERM" >/dev/null 2>&1 && term=(--env TERM=xterm-256color)
+    exec incus exec "${term[@]}" "$(cat "$state/bastion")" -- login -f learner ;;  # a real login: the motd, last login
   hint)
     c=$(current); resolved && die "this incident is resolved (warren postmortem)"
     n=$(( $(cat "$state/hints" 2>/dev/null || echo 0) + 1 ))

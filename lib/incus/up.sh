@@ -128,13 +128,36 @@ if [[ -n ${bastion:-} ]]; then
   echo '{"mcpServers": {"internet": {"type": "http", "url": "http://internet/mcp"}}}' |
     incus exec "$bastion" -- su learner -c 'cat > ~/.mcp.json'
   echo '{"enabledMcpjsonServers": ["internet"]}' | incus exec "$bastion" -- su learner -c 'mkdir -p ~/.claude && cat > ~/.claude/settings.json'
-  # The pack's welcome.md (an email: headers, a blank line, the body) in the learner's mailbox.
-  w=$WARREN_WORLD/../welcome.md
-  if [[ -f $w ]]; then
-    { echo "From welcome  $(LC_ALL=C date -u '+%a %b %e %T %Y')"; echo "Date: $(date -R)"; echo "To: learner"
-      grep -v '^<!-- ELAHRAIRAH CANARY' "$w" | sed 's/^From />From /'; echo; } |
-      incus exec "$bastion" -- sh -c 'cat > /var/mail/learner && chown learner:mail /var/mail/learner && chmod 660 /var/mail/learner'
-  fi
+  # The learner's mailbox: a short intro from warren first (so someone who jumped straight into `warren shell`
+  # finds http://localhost:7080/ and the .localhost:7080 URL rule), then the pack's welcome.md if it has one.
+  {
+    ctime=$(LC_ALL=C date -u '+%a %b %e %T %Y') rdate=$(date -R)
+    cat <<MAIL
+From warren  $ctime
+From: warren
+Date: $rdate
+To: learner
+Subject: Start here: open http://localhost:7080/
+
+Start in your browser at http://localhost:7080/ — it has how to play,
+the welcome email with clickable links, the chat, incidents, checks and hints.
+
+Addresses in mail, chat and /srv/wiki (like http://wiki/ or http://internet/)
+are in-world addresses: use them as-is with curl or w3m from this bastion.
+To open one in your own browser, add .localhost:7080 to the name:
+  http://wiki/          -> http://wiki.localhost:7080/
+  http://db1:8080/      -> http://db1.port8080.localhost:7080/
+  https://www.example/  -> http://www.example.https.localhost:7080/
+
+Read the next email (if there is one) for your welcome from the company.
+
+MAIL
+    w=$WARREN_WORLD/../welcome.md
+    if [[ -f $w ]]; then
+      echo "From welcome  $ctime"; echo "Date: $rdate"; echo "To: learner"
+      grep -v '^<!-- ELAHRAIRAH CANARY' "$w" | sed 's/^From />From /'; echo
+    fi
+  } | incus exec "$bastion" -- sh -c 'cat > /var/mail/learner && chown learner:mail /var/mail/learner && chmod 660 /var/mail/learner'
   # Instructions for the learner's AI agent: the fair-play default, replaced by the pack's
   # agents.md or with its agents.append.md added.
   a=$WARREN_WORLD/agents.md; [[ -f $a ]] || a=$ELAHRAIRAH/components/bastion/AGENTS.md
