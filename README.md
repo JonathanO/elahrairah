@@ -1,6 +1,6 @@
 # elahrairah
 
-A framework for break-fix incidents for platform engineers. Each incident runs in a real world on your machine (Incus VMs and containers, optionally Kubernetes on them): colleagues tell you in chat that something's broken, and you get a bastion and a live system to fix. `warren check` grades the live world.
+Break-fix incident training for platform engineers. Each scenario pack runs a small company's infrastructure locally in Incus VMs and containers (optionally with Kubernetes): colleagues tell you in chat that something's broken, you log in to a bastion to diagnose and fix it, and `warren` grades the live system.
 
 Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 
