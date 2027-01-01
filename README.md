@@ -5,7 +5,7 @@ A framework for break-fix incidents for platform engineers. Each incident runs i
 Early days: a shell runner, on Linux, WSL or a Mac (in a Linux VM).
 
 - [elahrairah-library](https://github.com/JonathanO/elahrairah-library): components a world can include: the appliances and services a company buys or runs, configured per world, some with faults a scenario can switch on.
-- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): a starter scenario pack (`basics`) to try and learn the format from.
+- [elahrairah-examples](https://github.com/JonathanO/elahrairah-examples): a starter scenario pack (`basics`) to try out, and to learn the format from.
 
 ## Install
 
